@@ -7,15 +7,15 @@ WIDTH, HEIGHT, FPS = 640, 480, 30
 
 
 class Camera:
-    def __init__(self, device: str):
+    def __init__(self, device: str, width: int = WIDTH, height: int = HEIGHT, fps: float = FPS):
         self.cap = cv2.VideoCapture(device, cv2.CAP_V4L2)
         if not self.cap.isOpened():
             self.cap.release()
             raise OSError(f"cannot open camera {device}")
         self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, WIDTH)
-        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, HEIGHT)
-        self.cap.set(cv2.CAP_PROP_FPS, FPS)
+        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+        self.cap.set(cv2.CAP_PROP_FPS, fps)
         self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         self.info = {"width": int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
                      "height": int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
@@ -66,8 +66,8 @@ class Camera:
             raise OSError("camera capture thread did not stop")
 
 
-def probe(device: str) -> dict:
-    camera = Camera(device)
+def probe(device: str, width: int = WIDTH, height: int = HEIGHT, fps: float = FPS) -> dict:
+    camera = Camera(device, width, height, fps)
     try:
         start = time.monotonic()
         count = 0

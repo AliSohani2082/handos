@@ -2,6 +2,7 @@
 
 pub mod features;
 pub mod identity;
+pub mod local;
 pub mod one_euro;
 pub mod outlier;
 pub mod predict;
@@ -31,6 +32,8 @@ pub struct HandState {
     pub world: Option<Landmarks>,
     pub velocity: [[f32; 2]; 21],
     pub t_capture_us: u64,
+    /// Camera width over height: what `image` x and y units compare as (`local` needs it).
+    pub aspect: f32,
 }
 
 #[derive(Default, Debug)]
@@ -57,7 +60,7 @@ struct Slot {
 }
 
 impl Slot {
-    fn new(role: Role, track_id: u32, image: Params, world: Params) -> Self {
+    fn new(role: Role, track_id: u32, image: Params, world: Params, aspect: f32) -> Self {
         Self {
             last_accepted_us: 0,
             image: OneEuro::new(image),
@@ -71,6 +74,7 @@ impl Slot {
                 world: None,
                 velocity: [[0.0; 2]; 21],
                 t_capture_us: 0,
+                aspect,
             },
         }
     }
@@ -116,6 +120,7 @@ pub struct Conditioner {
     hands: Hands,
     image: Params,
     world: Params,
+    aspect: f32,
 }
 
 impl Default for Conditioner {
@@ -132,7 +137,21 @@ impl Conditioner {
             hands: Hands::default(),
             image,
             world,
+            aspect: 4.0 / 3.0,
         }
+    }
+
+    /// Hands are measured with a camera of this width / height (default 4:3).
+    pub fn with_aspect(mut self, aspect: f32) -> Self {
+        if aspect.is_finite() && aspect > 0.0 {
+            self.aspect = aspect;
+        }
+        self
+    }
+
+    /// The hands as of the last `update`.
+    pub fn hands(&self) -> &Hands {
+        &self.hands
     }
 
     pub fn update(&mut self, frame: &HandFrame, now_us: u64) -> &Hands {
@@ -158,7 +177,7 @@ impl Conditioner {
                         .as_ref()
                         .is_some_and(|slot| slot.hand.quality == Quality::Lost))
             {
-                *slot = Some(Slot::new(role, id, self.image, self.world));
+                *slot = Some(Slot::new(role, id, self.image, self.world, self.aspect));
             }
             if let Some(slot) = slot {
                 slot.update(sample, frame.t_capture_us, now_us, self.world);

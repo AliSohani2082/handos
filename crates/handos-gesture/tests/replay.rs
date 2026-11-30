@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, reason = "tests fail loudly on setup errors")]
 
 use std::{fs::File, io::BufReader, path::Path};
 
@@ -29,7 +29,14 @@ fn pluck_moving_hand_does_not_wake_during_repetitions() {
     let hold = &windows["hold"][0];
     let hold =
         hold["start_us"].as_u64().expect("hold start")..=hold["end_us"].as_u64().expect("hold end");
-    let mapping = Mapping::new([0.0; 2], [1.0; 2], 0.6, 0, [0.0; 2], [1920.0, 1080.0]);
+    let mapping = Mapping::new(
+        [0.0; 2],
+        [1.0; 2],
+        [864.0, 648.0],
+        0,
+        [0.0; 2],
+        [1920.0, 1080.0],
+    );
     let mut results = [vec![false; intervals.len()], vec![false; intervals.len()]];
     let mut pointer = [Pointer::new(Role::Left, 1.0), Pointer::default()];
     let mut clutch = Clutch::default();

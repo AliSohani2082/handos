@@ -72,21 +72,102 @@ pub fn facing(hand: &HandState) -> Option<f32> {
     (norm > 1e-9).then(|| (1.0 + sign * normal[2] / norm) * 0.5)
 }
 
-pub fn pinch_strength(distance_hu: f32) -> f32 {
-    ((0.60 - distance_hu) / 0.40).clamp(0.0, 1.0)
+/// Which landmarks the thumb-to-fingertip distance is measured on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PinchSpace {
+    /// MediaPipe's metric world landmarks, in `hu_world`. Robust to hand rotation, but on real
+    /// clicks the gap never closes below about 0.4 hu (plan B10 RESULT).
+    World,
+    /// Image landmarks, in `hu_screen`. Closes to about 0.1 hu on real clicks; shrinks as the
+    /// hand turns edge-on.
+    Image,
+    /// The wrist-fixed frame (`local`): image landmarks with their depth, in 3D hand units, so
+    /// turning the hand changes nothing.
+    Local,
 }
 
-pub fn pinch(hand: &HandState, finger: Finger) -> Option<Pinch> {
-    let world = hand.world.as_ref()?;
-    let unit = hu_world(world);
-    if unit <= 1e-6 || finger == Finger::Thumb {
+/// How a thumb-to-fingertip distance (in hand units) becomes a pinch strength: 0 at `open_hu`
+/// or wider, 1 at `closed_hu` or closer. `handos calibrate` measures both per user (Task D7).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PinchModel {
+    pub space: PinchSpace,
+    pub open_hu: f32,
+    pub closed_hu: f32,
+}
+
+impl PinchModel {
+    /// The Tracking spec's formula (B5): world distance, open 0.60 hu, closed 0.20 hu.
+    pub const SPEC: Self = Self {
+        space: PinchSpace::World,
+        open_hu: 0.60,
+        closed_hu: 0.20,
+    };
+
+    /// The M1 default: the spec's anchors in the wrist-fixed frame. On the B10 click recording
+    /// the world gap never closed past 0.4 hu, while the image gap closes to about 0.1 hu. The
+    /// wrist-fixed frame measures that image gap in 3D, so turning the hand does not change it:
+    /// 49 of 50 recorded clicks fire, 2 presses fall outside their windows (4 with the 2D image
+    /// distance), and the palm and pluck traces press nothing.
+    pub const DEFAULT: Self = Self {
+        space: PinchSpace::Local,
+        open_hu: 0.60,
+        closed_hu: 0.20,
+    };
+
+    pub fn strength(&self, distance_hu: f32) -> f32 {
+        let span = self.open_hu - self.closed_hu;
+        if span <= 1e-6 {
+            return 0.0;
+        }
+        ((self.open_hu - distance_hu) / span).clamp(0.0, 1.0)
+    }
+}
+
+impl Default for PinchModel {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+pub fn pinch_strength(distance_hu: f32) -> f32 {
+    PinchModel::SPEC.strength(distance_hu)
+}
+
+/// The thumb-to-fingertip distance in hand units of `space`.
+pub fn pinch_distance(hand: &HandState, finger: Finger, space: PinchSpace) -> Option<f32> {
+    if finger == Finger::Thumb {
         return None;
     }
     let tip = finger.tip();
+    match space {
+        PinchSpace::Local => {
+            let l = crate::local::local(&hand.image, hand.aspect, hand.role)?;
+            Some(crate::local::distance(&l, 4, tip))
+        }
+        PinchSpace::World => {
+            let world = hand.world.as_ref()?;
+            let unit = hu_world(world);
+            (unit > 1e-6).then(|| length(difference(world[4], world[tip])) / unit)
+        }
+        PinchSpace::Image => {
+            let p = &hand.image;
+            let unit = hu_screen(p);
+            (unit > 1e-6).then(|| (p[4][0] - p[tip][0]).hypot(p[4][1] - p[tip][1]) / unit)
+        }
+    }
+}
+
+pub fn pinch_with(hand: &HandState, finger: Finger, model: &PinchModel) -> Option<Pinch> {
+    let distance = pinch_distance(hand, finger, model.space)?;
+    let tip = finger.tip();
     Some(Pinch {
-        strength: pinch_strength(length(difference(world[4], world[tip])) / unit),
+        strength: model.strength(distance),
         point: std::array::from_fn(|axis| (hand.image[4][axis] + hand.image[tip][axis]) * 0.5),
     })
+}
+
+pub fn pinch(hand: &HandState, finger: Finger) -> Option<Pinch> {
+    pinch_with(hand, finger, &PinchModel::DEFAULT)
 }
 
 pub fn extension(points: &Landmarks, finger: Finger) -> Option<f32> {
@@ -132,5 +213,29 @@ mod tests {
     fn pinch_strength_endpoints() {
         assert!((pinch_strength(0.2) - 1.0).abs() < 1e-6);
         assert_eq!(pinch_strength(0.6), 0.0);
+    }
+
+    #[test]
+    fn a_model_maps_its_anchors_to_zero_and_one() {
+        let model = PinchModel {
+            space: PinchSpace::Image,
+            open_hu: 0.8,
+            closed_hu: 0.3,
+        };
+        assert_eq!(model.strength(0.8), 0.0);
+        assert_eq!(model.strength(0.3), 1.0);
+        assert!((model.strength(0.55) - 0.5).abs() < 1e-6);
+        assert_eq!(model.strength(2.0), 0.0);
+        assert_eq!(model.strength(0.0), 1.0);
+    }
+
+    #[test]
+    fn a_degenerate_model_never_pinches() {
+        let model = PinchModel {
+            space: PinchSpace::World,
+            open_hu: 0.3,
+            closed_hu: 0.3,
+        };
+        assert_eq!(model.strength(0.0), 0.0);
     }
 }

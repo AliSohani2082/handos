@@ -96,6 +96,10 @@ impl Wayland {
 }
 
 impl Input for Wayland {
+    fn flush(&mut self) -> Result<(), PlatformError> {
+        Wayland::flush(self)
+    }
+
     fn pointer_abs(&mut self, output: OutputId, x: f64, y: f64) {
         let Some(rect) = self
             .outputs

@@ -13,10 +13,10 @@ handos-platform = { path = "../handos-platform" }
 handos-render = { path = "../handos-render" }
 smithay-client-toolkit.workspace = true
 wayland-client.workspace = true
+# Not referenced in source: enables `client_system` so the overlay can hand wgpu a raw wl_display.
 wayland-backend.workspace = true
 wayland-protocols-wlr.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
 tracing.workspace = true
 libc.workspace = true
 

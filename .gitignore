@@ -1,8 +1,9 @@
 /target/
-spikes/target/
 .venv/
 __pycache__/
 .pytest_cache/
-spikes/two-hand/models/
-# raw camera video stays local; landmark traces (*.jsonl) are kept
-spikes/two-hand/data/*.mp4
+# `handos bench` results
+/bench/
+# Local leftovers of the M0 spikes deleted in M1 (build output, the model, raw camera video);
+# the spike code and landmark recordings are in git history.
+/spikes/

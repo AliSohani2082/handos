@@ -161,6 +161,7 @@ mod tests {
                 height: 1080,
             },
             scale: 1.0,
+            physical_mm: [0, 0],
         }
     }
 

@@ -21,17 +21,17 @@ def send(sock: socket.socket, packet: bytes) -> bool:
         return False
 
 
-def run(path: str, device: str) -> int:
+def run(path: str, device: str, width: int = 640, height: int = 480, max_fps: float = 30.0) -> int:
     import cv2
     import mediapipe as mp
 
-    from .camera import FPS, Camera
+    from .camera import Camera
 
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as sock, ExitStack() as resources:
         sock.connect(path)
         sock.setblocking(False)
         camera = None
-        mode, fps = "active", FPS
+        mode, fps = "active", max_fps
         seq, timestamp_ms, dropped = 0, -1, 0
         tracks = Associate()
         next_frame = last_report = time.monotonic()
@@ -43,7 +43,7 @@ def run(path: str, device: str) -> int:
                 num_hands=2,
             )
             detector = resources.enter_context(mp.tasks.vision.HandLandmarker.create_from_options(options))
-            camera = Camera(device)
+            camera = Camera(device, width, height, max_fps)
             send(sock, encode_control({"type": "hello", "protocol": PROTOCOL, "name": "mediapipe-py",
                                        "max_hands": 2, "world": True, "camera": camera.info}))
 
@@ -61,11 +61,11 @@ def run(path: str, device: str) -> int:
                     if msg.get("type") != "set" or msg.get("mode") not in ("active", "idle", "off"):
                         raise ValueError("invalid tracker command")
                     mode = msg["mode"]
-                    fps = msg.get("fps", 5 if mode == "idle" else FPS)
+                    fps = msg.get("fps", 5 if mode == "idle" else max_fps)
                     if isinstance(fps, bool) or not isinstance(fps, (int, float)) or not math.isfinite(fps):
                         raise ValueError("invalid tracker rate")
-                    if not 0 < fps <= FPS:
-                        raise ValueError(f"tracker rate must be in (0, {FPS}]")
+                    if not 0 < fps <= max_fps:
+                        raise ValueError(f"tracker rate must be in (0, {max_fps}]")
                     next_frame = time.monotonic()
 
                 now = time.monotonic()
@@ -87,7 +87,7 @@ def run(path: str, device: str) -> int:
                     select.select([sock], [], [], min(0.1, next_frame - now))
                     continue
                 if camera is None:
-                    camera = Camera(device)
+                    camera = Camera(device, width, height, max_fps)
                 capture = camera.take(0.1)
                 if capture is None:
                     continue

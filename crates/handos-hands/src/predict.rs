@@ -29,6 +29,7 @@ mod tests {
             image: [[0.0; 3]; 21],
             world: None,
             velocity: [[1.0, -1.0]; 21],
+            aspect: 4.0 / 3.0,
         };
         assert_eq!(predict(&hand, 90_000), hand.image);
         let p = predict(&hand, 500_000)[0];

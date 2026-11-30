@@ -1,4 +1,5 @@
 import hashlib
+import os
 import shutil
 import tempfile
 import urllib.request
@@ -15,8 +16,15 @@ def verify(path: Path) -> None:
             raise ValueError(f"model SHA-256 mismatch at {path}; check the source and pinned hash")
 
 
+def model_path() -> Path:
+    # The same rule as the daemon's `handos doctor`: XDG_DATA_HOME if absolute, else ~/.local/share.
+    data = os.environ.get("XDG_DATA_HOME", "")
+    base = Path(data) if os.path.isabs(data) else Path.home() / ".local/share"
+    return base / "handos/models/hand_landmarker.task"
+
+
 def ensure_model() -> Path:
-    path = Path.home() / ".local/share/handos/models/hand_landmarker.task"
+    path = model_path()
     if path.exists():
         verify(path)
         return path

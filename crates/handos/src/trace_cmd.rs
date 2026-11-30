@@ -1,4 +1,4 @@
-#![allow(unsafe_code)]
+#![allow(unsafe_code, reason = "libc clock_gettime and signal-mask calls")]
 
 use std::{
     fs::File,
@@ -42,6 +42,7 @@ pub fn monotonic_us() -> std::io::Result<u64> {
 }
 
 pub struct ReplayOptions {
+    pub config: Config,
     /// 0 runs as fast as possible.
     pub speed: f64,
     /// No Wayland: the pipeline runs, nothing is drawn or sent.
@@ -68,7 +69,7 @@ pub fn replay(path: &Path, options: &ReplayOptions) -> Result<()> {
         )
     };
     let mut headless = Headless;
-    let mut pipeline = Pipeline::new(Config::default());
+    let mut pipeline = Pipeline::new(options.config.clone());
     let played = play(
         &mut reader,
         options,
@@ -89,6 +90,74 @@ pub fn replay(path: &Path, options: &ReplayOptions) -> Result<()> {
     cleanup?;
     tracing::info!(frames, mode_changes, "replay complete");
     Ok(())
+}
+
+/// `handos trace record`: asks the running daemon to record its tracker packets into `file`
+/// until Ctrl-C or `seconds`, then stops the recording.
+pub fn record(file: &Path, seconds: Option<f64>) -> Result<()> {
+    let path = std::path::absolute(file).context("resolve the trace path")?;
+    if let Some(s) = seconds
+        && !(s.is_finite() && s > 0.0)
+    {
+        bail!("--seconds must be positive");
+    }
+    // Block the signals before the recording starts, so Ctrl-C ends the wait below instead of
+    // killing the client with the recording still running.
+    let set = signal_set();
+    // SAFETY: set is a valid, initialised signal set; no other thread exists in the CLI.
+    unsafe { libc::sigprocmask(libc::SIG_BLOCK, &set, std::ptr::null_mut()) };
+    let mut client = crate::client::Client::connect()?;
+    client.call("trace.record", serde_json::json!({ "path": path }))?;
+    eprintln!(
+        "recording to {} — {}",
+        path.display(),
+        match seconds {
+            Some(s) => format!("{s} s"),
+            None => "Ctrl-C to stop".into(),
+        }
+    );
+    wait_signal(&set, seconds.map(Duration::from_secs_f64));
+    let done = client.call("trace.record", serde_json::json!({ "stop": true }))?;
+    eprintln!(
+        "recorded {} packets",
+        done.get("packets")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0)
+    );
+    Ok(())
+}
+
+fn signal_set() -> libc::sigset_t {
+    // SAFETY: zeroed is a valid starting value that sigemptyset then initialises.
+    let mut set: libc::sigset_t = unsafe { std::mem::zeroed() };
+    // SAFETY: set points to a writable sigset_t.
+    unsafe {
+        libc::sigemptyset(&mut set);
+        libc::sigaddset(&mut set, libc::SIGINT);
+        libc::sigaddset(&mut set, libc::SIGTERM);
+    }
+    set
+}
+
+/// Waits for SIGINT or SIGTERM (blocked by the caller), or until `timeout`.
+fn wait_signal(set: &libc::sigset_t, timeout: Option<Duration>) {
+    let deadline = timeout.map(|t| Instant::now() + t);
+    loop {
+        let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
+        if left == Some(Duration::ZERO) {
+            return;
+        }
+        let slice = left.unwrap_or(Duration::from_secs(3600));
+        let ts = libc::timespec {
+            tv_sec: slice.as_secs() as libc::time_t,
+            tv_nsec: slice.subsec_nanos() as libc::c_long,
+        };
+        // SAFETY: set and ts are valid for the call; a null info pointer is allowed.
+        let got = unsafe { libc::sigtimedwait(set, std::ptr::null_mut(), &ts) };
+        if got > 0 {
+            return;
+        }
+    }
 }
 
 /// Feeds every frame of the trace to the pipeline on the trace's clock. Returns the frame count

@@ -1,12 +1,14 @@
 use handos_hands::{
     HandState, Quality, Role,
-    features::{Finger, Pinch, hu_screen, palm_center, pinch},
+    features::{Finger, Pinch, PinchModel, hu_screen, pinch_with},
 };
 
 use crate::{
+    aim::Aim,
     claims::{Claims, Resource},
     mapping::Mapping,
-    phase::{Phase, PhaseMachine},
+    phase::Phase,
+    pinch::PinchPhase,
     trigger::{PINCH, Tap},
 };
 
@@ -70,9 +72,13 @@ struct Active {
 pub struct Pointer {
     role: Role,
     scroll_gain: f32,
+    pinch: PinchModel,
+    aim: Aim,
     track_id: Option<u32>,
     output: Option<u32>,
-    phases: [PhaseMachine; 2],
+    phases: [PinchPhase; 2],
+    /// The last pinch strength per finger (index, middle), for display.
+    strengths: [Option<f32>; 2],
     claims: Claims,
     active: Option<Active>,
     pressed: PressedSet,
@@ -89,13 +95,45 @@ impl Pointer {
         Self {
             role,
             scroll_gain,
+            pinch: PinchModel::DEFAULT,
+            aim: Aim::default(),
             track_id: None,
             output: None,
-            phases: [PhaseMachine::default(); 2],
+            phases: [PinchPhase::default(); 2],
+            strengths: [None; 2],
             claims: Claims::default(),
             active: None,
             pressed: PressedSet::default(),
         }
+    }
+
+    /// Measures pinches with `model` (calibration, Task D7) instead of the spec's default.
+    pub fn with_pinch(mut self, model: PinchModel) -> Self {
+        self.pinch = model;
+        self
+    }
+
+    /// Takes a new pinch model; an active pinch is cancelled first so that a held button is
+    /// released under the model that pressed it.
+    pub fn set_pinch(&mut self, model: PinchModel) -> Update {
+        let update = if model == self.pinch {
+            Update::default()
+        } else {
+            self.cancel()
+        };
+        self.pinch = model;
+        update
+    }
+
+    /// Index and middle pinch, as last seen: strength (0 open, 1 closed) and whether that pinch
+    /// is on (clicking, dragging or scrolling).
+    pub fn pinches(&self) -> [(Option<f32>, bool); 2] {
+        std::array::from_fn(|i| (self.strengths[i], self.phases[i].is_active()))
+    }
+
+    /// The aim point (mirrored image coordinates) the pointer last followed.
+    pub fn aim(&self) -> Option<[f32; 2]> {
+        self.aim.last()
     }
 
     /// A pinch holds the pointer (pending click, drag or scroll).
@@ -122,7 +160,8 @@ impl Pointer {
             }
         }
         self.pressed.release_all(&mut update.commands);
-        self.phases = [PhaseMachine::default(); 2];
+        self.phases = [PinchPhase::default(); 2];
+        self.strengths = [None; 2];
         self.claims = Claims::default();
         self.track_id = None;
         self.output = None;
@@ -147,8 +186,14 @@ impl Pointer {
             self.track_id = Some(hand.track_id);
             self.output = Some(map.output());
         }
-        let palm = palm_center(&hand.image);
-        let position = map.point(palm, [hand.image[5][0], hand.image[5][1]]);
+        // The pointer sits between the thumb, index and middle fingertips; the aim point keeps
+        // it still while they pinch (see `aim`).
+        let aim = self.aim.update(hand, &self.pinch);
+        let position = map.position(aim);
+        // What a tap must keep still: the index knuckle. The pinch midpoint is no good for that:
+        // it travels as the fingers close and open, so on the release frame a quick click looked
+        // like a move and fired neither click nor drag (B10 recording).
+        let knuckle = [hand.image[5][0], hand.image[5][1]];
         if !position.into_iter().all(f32::is_finite) {
             self.cancel_into(&mut update);
             return update;
@@ -160,11 +205,12 @@ impl Pointer {
                 .as_ref()
                 .is_some_and(|active| matches!(active.action, Action::Scroll { .. }));
         let samples = FINGERS.map(|finger| {
-            pinch(hand, finger)
+            pinch_with(hand, finger, &self.pinch)
                 .filter(|p| p.strength.is_finite() && p.point.into_iter().all(f32::is_finite))
         });
+        self.strengths = samples.map(|p| p.map(|p| p.strength));
         let phases = std::array::from_fn::<_, 2, _>(|i| {
-            self.phases[i].update(samples[i].map(|p| p.strength), hand.quality, PINCH)
+            self.phases[i].update(samples[i].map(|p| p.strength), hand.quality, now_us, PINCH)
         });
 
         // Finish the current claim before considering another pinch in the same frame.
@@ -180,11 +226,18 @@ impl Pointer {
                 self.claims.release(i as u8);
                 update.events.push((finger, phase));
                 match &mut active.action {
-                    Action::Pending { tap, .. } if phase == Phase::Ended => {
-                        if let Some(p) = samples[i] {
-                            tap.observe(p.point);
-                        }
-                        if tap.end(now_us).is_some() {
+                    Action::Pending { tap, begin } if phase == Phase::Ended => {
+                        tap.observe(knuckle);
+                        if finger == Finger::Index && (tap.held(now_us) || tap.moved()) {
+                            // The pinch became a drag between the last frame and this one (at
+                            // 15 fps, a 0.3 s limit falls between frames): press where it began
+                            // and drop here, instead of losing the pinch entirely.
+                            push_move(&mut update.commands, map, *begin);
+                            self.pressed.set(Button::Left, true, &mut update.commands);
+                            push_move(&mut update.commands, map, position);
+                            move_pointer = false;
+                            self.pressed.release_all(&mut update.commands);
+                        } else if tap.end(now_us).is_some() {
                             if move_pointer {
                                 push_move(&mut update.commands, map, position);
                                 move_pointer = false;
@@ -216,7 +269,7 @@ impl Pointer {
         for i in [0, 1] {
             let finger = FINGERS[i];
             if phases[i] == Some(Phase::Began)
-                && let Some(p) = samples[i]
+                && samples[i].is_some()
                 && self
                     .claims
                     .acquire(
@@ -229,7 +282,7 @@ impl Pointer {
                 self.active = Some(Active {
                     finger,
                     action: Action::Pending {
-                        tap: Tap::new(now_us, p.point, hu_screen(&hand.image)),
+                        tap: Tap::new(now_us, knuckle, hu_screen(&hand.image)),
                         begin: position,
                     },
                 });
@@ -240,10 +293,10 @@ impl Pointer {
                 && let Some(sample) = samples[i]
             {
                 update.events.push((finger, Phase::Changed));
-                let scroll_y = |p: Pinch| map.point(palm, p.point)[1];
+                let scroll_y = |p: Pinch| map.point(aim, p.point)[1];
                 match active.action {
                     Action::Pending { mut tap, begin } => {
-                        tap.observe(sample.point);
+                        tap.observe(knuckle);
                         if finger == Finger::Index && (tap.held(now_us) || tap.moved()) {
                             push_move(&mut update.commands, map, begin);
                             self.pressed.set(Button::Left, true, &mut update.commands);

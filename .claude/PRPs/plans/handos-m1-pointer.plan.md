@@ -397,6 +397,8 @@ See the [Phase B report](../reports/handos-m1-pointer-phase-b-report.md) for the
 
 ### Phase D — Settings, control, operations, exit tests (PR 4)
 
+See the [Phase D report](../reports/handos-m1-pointer-phase-d-report.md). D1–D7 and D9 are built; D8's measurements are pending and tracked in `docs/m1-results.md`. **D7 RESULT** (2026-11-20): the B10 0/50 was mostly a gesture bug (a pinch released between frames across the 0.3 s tap limit was neither click nor drag); fixed, and the pinch now uses image distance (open 0.60, closed 0.20 hu by default, calibrated per user): 49 of 50 on `click-good.htrace`, and the replay test runs again.
+
 #### Task D1: Settings
 - **ACTION**: `handos::settings`.
 - **IMPLEMENT**: Structs for the M1 subset of `handos.yaml`: `tracker { command, camera, resolution, fps, idle_fps, filter{min_cutoff,beta,d_cutoff}, filter_world{…} }`, `overlay { outputs: all|[names], skeleton: bool, vulkan_driver: Option<path> }`, `mapping { target, box, hand_scale }`, `pointer { hand: left|right, scroll_gain }`, `clutch { wake: gesture|hotkey|both }`, `control { eval: bool }` (accepted, unused until M2). Every struct `#[serde(deny_unknown_fields, default)]`; parse with `serde_saphyr::from_str_with_options(text, options!{ strict_booleans: true, reject_unsupported_tags: true, duplicate_keys: DuplicateKeyPolicy::Error, budget: budget!{ max_anchors: 0 } })`. A missing file → defaults. Keys from later milestones (`limits`, `permissions`, `providers`, `packages`) are **rejected** in M1 with a message naming the milestone, so typos are never silently ignored. Path: `~/.config/handos/handos.yaml`, overridable with `--config`.

@@ -9,6 +9,7 @@
 pub mod hyprland;
 mod input;
 mod overlay;
+pub mod probe;
 pub mod vulkan;
 
 use std::time::Duration;
@@ -163,7 +164,15 @@ impl Wayland {
             Some((mode_w, _)) if width > 0 => f64::from(mode_w) / f64::from(width),
             _ => f64::from(info.scale_factor.max(1)),
         };
+        // wl_output reports the panel's size before rotation; match the logical orientation.
+        let (pw, ph) = info.physical_size;
+        let physical_mm = if pw > 0 && ph > 0 && (width > height) != (pw > ph) {
+            [ph, pw]
+        } else {
+            [pw.max(0), ph.max(0)]
+        };
         Some(OutputInfo {
+            physical_mm,
             id,
             name: info
                 .name

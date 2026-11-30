@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, reason = "tests fail loudly on setup errors")]
 
 use handos_gesture::{
     clutch::{Clutch, Mode},
@@ -17,6 +17,9 @@ fn hand(index: bool, middle: bool, x: f32, y: f32) -> HandState {
     let mut image = [[x, y, 0.0]; 21];
     image[5][0] += 0.1;
     image[17][0] -= 0.1;
+    // Image pinch (the default): one hand unit is 0.2 here, so 0.15 is open and 0 is closed.
+    image[8][0] += if index { 0.0 } else { 0.15 };
+    image[12][1] += if middle { 0.0 } else { 0.15 };
     HandState {
         role: Role::Right,
         track_id: 1,
@@ -25,11 +28,27 @@ fn hand(index: bool, middle: bool, x: f32, y: f32) -> HandState {
         world: Some(world),
         velocity: [[0.0; 2]; 21],
         t_capture_us: 0,
+        aspect: 4.0 / 3.0,
     }
 }
 
+/// The stub hands are flat (no middle knuckle), so pinches are measured in the image.
+fn pointer() -> Pointer {
+    Pointer::default().with_pinch(handos_hands::features::PinchModel {
+        space: handos_hands::features::PinchSpace::Image,
+        ..handos_hands::features::PinchModel::DEFAULT
+    })
+}
+
 fn mapping() -> Option<Mapping> {
-    Mapping::new([0.0; 2], [1.0; 2], 0.6, 1, [0.0; 2], [1920.0, 1080.0])
+    Mapping::new(
+        [0.0; 2],
+        [1.0; 2],
+        [864.0, 648.0],
+        1,
+        [0.0; 2],
+        [1920.0, 1080.0],
+    )
 }
 
 fn button(btn: Button, pressed: bool) -> PointerCmd {
@@ -39,7 +58,7 @@ fn button(btn: Button, pressed: bool) -> PointerCmd {
 #[test]
 fn click_drag_scroll_and_cancel_at_both_frame_rates() {
     for dt in [33_333, 66_667] {
-        let mut pointer = Pointer::default();
+        let mut pointer = pointer();
         let closed = hand(true, false, 0.5, 0.5);
         let open = hand(false, false, 0.5, 0.5);
         pointer.update(Some(&closed), mapping(), 0, true);
@@ -101,7 +120,7 @@ fn click_drag_scroll_and_cancel_at_both_frame_rates() {
 #[test]
 fn a_drag_that_moves_on_its_last_frame_drops_at_the_new_position() {
     for dt in [33_333, 66_667] {
-        let mut pointer = Pointer::default();
+        let mut pointer = pointer();
         let closed = hand(true, false, 0.5, 0.5);
         pointer.update(Some(&closed), mapping(), 0, true);
         pointer.update(Some(&closed), mapping(), dt, true);
@@ -128,6 +147,57 @@ fn a_drag_that_moves_on_its_last_frame_drops_at_the_new_position() {
         assert!(last_held.is_some_and(|held_x| *x > held_x));
         assert!(pointer.pressed().is_empty());
     }
+}
+
+#[test]
+fn a_pinch_released_just_past_the_tap_limit_drags_instead_of_vanishing() {
+    // At 15 fps the last frame before release can fall under 0.3 s and the release over it.
+    let mut pointer = pointer();
+    let closed = hand(true, false, 0.5, 0.5);
+    pointer.update(Some(&closed), mapping(), 0, true);
+    pointer.update(Some(&closed), mapping(), 66_667, true); // Began
+    let last = pointer.update(Some(&closed), mapping(), 333_000, true); // 266 ms: still a tap
+    assert!(!last.commands.contains(&button(Button::Left, true)));
+    let released = pointer.update(
+        Some(&hand(false, false, 0.5, 0.5)),
+        mapping(),
+        400_000, // 333 ms after Began
+        true,
+    );
+    let buttons: Vec<_> = released
+        .commands
+        .iter()
+        .filter(|c| matches!(c, PointerCmd::Button { .. }))
+        .collect();
+    assert_eq!(
+        buttons,
+        [&button(Button::Left, true), &button(Button::Left, false)]
+    );
+    assert!(pointer.pressed().is_empty());
+}
+
+#[test]
+fn a_tap_ignores_the_pinch_midpoint_drifting_while_the_knuckle_stays() {
+    let mut pointer = pointer();
+    let mut closed = hand(true, false, 0.5, 0.5);
+    pointer.update(Some(&closed), mapping(), 0, true);
+    pointer.update(Some(&closed), mapping(), 33_333, true); // Began
+    // The fingertips travel 0.1 (half a hand unit) but the knuckle and palm do not move.
+    for i in [4, 8] {
+        closed.image[i][1] += 0.1;
+    }
+    pointer.update(Some(&closed), mapping(), 66_667, true);
+    let mut open = hand(false, false, 0.5, 0.5);
+    open.image[4][1] += 0.1;
+    open.image[8][1] += 0.1;
+    let click = pointer.update(Some(&open), mapping(), 100_000, true);
+    assert!(
+        click
+            .commands
+            .ends_with(&[button(Button::Left, true), button(Button::Left, false)]),
+        "{:?}",
+        click.commands
+    );
 }
 
 fn pose_hand(open: bool) -> HandState {
@@ -224,7 +294,7 @@ proptest! {
     fn every_cancellation_releases_buttons(
         sequence in proptest::collection::vec((any::<bool>(), any::<bool>(), 0.3_f32..0.7), 0..100)
     ) {
-        let mut pointer = Pointer::default();
+        let mut pointer = pointer();
         let mut held = false;
         for (frame, (index, middle, x)) in sequence.into_iter().enumerate() {
             for cmd in pointer.update(Some(&hand(index, middle, x, 0.5)), mapping(), frame as u64 * 66_667, true).commands {
