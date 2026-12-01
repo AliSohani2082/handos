@@ -28,6 +28,9 @@ pub struct OutputInfo {
     pub logical_rect: Rect,
     /// Fractional on outputs with fractional scaling, which M1 has not tested.
     pub scale: f64,
+    /// Physical size in millimetres as the monitor reports it (EDID), in the same orientation
+    /// as `logical_rect`; `[0, 0]` when unknown (projectors, some virtual outputs).
+    pub physical_mm: [i32; 2],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -74,6 +77,11 @@ pub trait Input {
     fn axis(&mut self, dy: f64);
     /// Ends a finger scroll so the compositor can start kinetic scrolling.
     fn axis_stop(&mut self);
+    /// Sends queued requests now. Shutdown paths call it after releasing buttons, because no
+    /// later loop iteration will.
+    fn flush(&mut self) -> Result<(), PlatformError> {
+        Ok(())
+    }
 }
 
 /// A backend that both draws and drives the pointer, which is what the daemon holds.

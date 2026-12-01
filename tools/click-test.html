@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>handOs click test</title>
+<!--
+  M1 exit test (Task D8): 100 sequential 48 px targets at random positions. Click each one by
+  pinching; a click that lands off the target counts as a miss. Open it fullscreen on the output
+  handOs points at (F11), wake handOs, and press Start with a pinch. Pass: 95 of 100 hits.
+  Nothing leaves this page; the result is shown at the end and can be copied.
+-->
+<style>
+  :root { color-scheme: dark; --bg: #111418; --fg: #e8eaed; --muted: #9aa0a6; --target: #f29d38; --hit: #4caf50; --miss: #e5534b; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.4 system-ui, sans-serif; overflow: hidden; user-select: none; }
+  #hud { position: fixed; top: 12px; left: 16px; color: var(--muted); font-variant-numeric: tabular-nums; z-index: 2; }
+  #hud b { color: var(--fg); }
+  #target { position: absolute; width: 48px; height: 48px; border-radius: 50%; background: var(--target); display: none; box-shadow: 0 0 0 4px #f29d3840; }
+  #panel { position: fixed; inset: 0; display: grid; place-items: center; z-index: 3; }
+  #panel > div { text-align: center; max-width: 34rem; padding: 1.5rem; }
+  button { font: inherit; font-size: 1.25rem; padding: 1rem 2.5rem; border-radius: 12px; border: 0; background: var(--target); color: #111; cursor: pointer; }
+  .flash { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none; animation: fade .6s forwards; }
+  @keyframes fade { to { opacity: 0; transform: scale(3); } }
+  pre { text-align: left; background: #0008; padding: .75rem; border-radius: 8px; }
+</style>
+</head>
+<body>
+<div id="hud">target <b id="n">0</b>/100 · hits <b id="hits">0</b> · misses <b id="misses">0</b></div>
+<div id="target"></div>
+<div id="panel"><div>
+  <h1>handOs click test</h1>
+  <p>Click each orange dot with a quick thumb–index pinch. Clicks beside a dot count as misses. 100 dots; the M1 bar is 95 hits.</p>
+  <button id="start">Start</button>
+</div></div>
+<script>
+  const TOTAL = 100, SIZE = 48, MARGIN = 64;
+  const $ = (id) => document.getElementById(id);
+  const target = $("target"), panel = $("panel");
+  let n = 0, hits = 0, misses = 0, running = false, shown = 0, times = [];
+
+  function flash(x, y, color) {
+    const d = document.createElement("div");
+    d.className = "flash"; d.style.left = x + "px"; d.style.top = y + "px"; d.style.background = color;
+    document.body.appendChild(d); setTimeout(() => d.remove(), 700);
+  }
+  function hud() { $("n").textContent = n; $("hits").textContent = hits; $("misses").textContent = misses; }
+  function next() {
+    if (n >= TOTAL) return finish();
+    n++;
+    const w = innerWidth - 2 * MARGIN - SIZE, h = innerHeight - 2 * MARGIN - SIZE;
+    target.style.left = MARGIN + Math.random() * w + "px";
+    target.style.top = MARGIN + Math.random() * h + "px";
+    target.style.display = "block";
+    shown = performance.now();
+    hud();
+  }
+  function finish() {
+    running = false; target.style.display = "none";
+    const ms = times.slice().sort((a, b) => a - b), median = ms.length ? Math.round(ms[ms.length >> 1]) : 0;
+    const result = { hits, misses, targets: TOTAL, median_ms_per_target: median, size_px: SIZE,
+                     screen: `${innerWidth}x${innerHeight}`, at: new Date().toISOString() };
+    panel.innerHTML = `<div><h1>${hits} / ${TOTAL}</h1>
+      <p>${hits >= 95 ? "Pass" : "Below the 95 bar"} · ${misses} misses · median ${median} ms per target</p>
+      <pre>${JSON.stringify(result, null, 2)}</pre><button id="again">Again</button></div>`;
+    panel.style.display = "grid";
+    $("again").onclick = () => location.reload();
+  }
+  // A miss is a click that does not land on the dot; one click per dot either way.
+  addEventListener("mousedown", (e) => {
+    if (!running || e.button !== 0) return;
+    const r = target.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const hit = Math.hypot(e.clientX - cx, e.clientY - cy) <= SIZE / 2;
+    if (hit) { hits++; times.push(performance.now() - shown); } else { misses++; }
+    flash(e.clientX, e.clientY, hit ? "var(--hit)" : "var(--miss)");
+    next();
+  });
+  $("start").onclick = (e) => { e.stopPropagation(); panel.style.display = "none"; running = true; setTimeout(next, 300); };
+</script>
+</body>
+</html>

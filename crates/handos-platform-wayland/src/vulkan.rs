@@ -2,7 +2,10 @@
 //!
 //! Spike 2: with every installed driver loaded, the overlay's RSS went from 24.7 to 69 MiB, which
 //! fails the 40 MB budget. Pointing `VK_DRIVER_FILES` at the integrated GPU's driver fixes that.
-#![allow(unsafe_code)]
+#![allow(
+    unsafe_code,
+    reason = "sets VK_DRIVER_FILES via env::set_var before threads exist"
+)]
 
 use std::{
     ffi::OsString,

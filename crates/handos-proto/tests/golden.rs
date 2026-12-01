@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, reason = "tests fail loudly on setup errors")]
 
 use handos_proto::{FLAG_WORLD, Hand, HandFrame, Handedness, decode_frame, encode_frame};
 

@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, reason = "tests fail loudly on setup errors")]
 
 use std::{
     fs::File,
@@ -99,6 +99,7 @@ fn desktop() -> handos_platform::fake::FakeDesktop {
             height: 1080,
         },
         scale: 1.0,
+        physical_mm: [0, 0],
     };
     handos_platform::fake::FakeDesktop::new(vec![
         output(1, "eDP-1", 0),
@@ -138,7 +139,11 @@ fn the_pipeline_draws_on_the_focused_output_while_awake_and_releases_everything(
     assert!(
         draws
             .iter()
-            .all(|(_, list)| matches!(list.0.last(), Some(Prim::Dot { .. })))
+            // The mode dot, top right of the 1920-wide output (corner widgets may follow it).
+            .all(|(_, list)| list.0.iter().any(|p| matches!(
+                *p,
+                Prim::Dot { at, radius, .. } if at == [1896.0, 24.0] && radius == 7.0
+            )))
     );
     assert_eq!(
         desktop.overlay.calls.last(),
@@ -148,7 +153,6 @@ fn the_pipeline_draws_on_the_focused_output_while_awake_and_releases_everything(
 }
 
 #[test]
-#[ignore = "0 of 50: real clicks close the 3D pinch only to ~0.49 hu, B5 begins at 0.30; D7 sets the threshold (plan B10 RESULT)"]
 fn recorded_clicks_begin_inside_their_rep_windows() {
     use handos::pipeline::{Config, Pipeline};
     use handos_gesture::clutch::Mode;
@@ -188,4 +192,107 @@ fn recorded_clicks_begin_inside_their_rep_windows() {
     );
     assert!(hits >= 45, "{hits} of {}", reps.len());
     assert!(desktop.input.held().is_empty(), "a button stayed pressed");
+}
+
+/// Replays the click recording awake until a left button is held mid-drag, and returns the
+/// pipeline at that moment with the frames that follow.
+fn holding_a_drag() -> (
+    handos::pipeline::Pipeline,
+    handos_platform::fake::FakeDesktop,
+    Vec<handos_proto::HandFrame>,
+) {
+    use handos::pipeline::{Config, Pipeline};
+    use handos_gesture::clutch::Mode;
+
+    let frames = frames("click-good.htrace");
+    let mut desktop = desktop();
+    let mut pipeline = Pipeline::new(Config::default());
+    for (i, frame) in frames.iter().enumerate() {
+        if i == 0 {
+            pipeline.set_mode(Mode::Default, frame.t_capture_us);
+        }
+        pipeline.on_frame(frame, frame.t_capture_us, &mut desktop, &|| None);
+        if !desktop.input.held().is_empty() {
+            return (pipeline, desktop, frames[i + 1..].to_vec());
+        }
+    }
+    panic!("the click recording never held a button across frames");
+}
+
+#[test]
+fn every_release_path_leaves_no_button_down() {
+    use handos_gesture::clutch::Mode;
+    use handos_hands::features::{PinchModel, PinchSpace};
+
+    // Sleep on command (`handos sleep`, the hotkey).
+    let (mut pipeline, mut desktop, rest) = holding_a_drag();
+    let t = rest[0].t_capture_us;
+    assert_eq!(
+        pipeline.command(Mode::Sleep, t, &mut desktop),
+        Some(Mode::Sleep)
+    );
+    assert!(desktop.input.held().is_empty(), "sleep");
+
+    // Pause, tracker loss and shutdown all suspend.
+    let (mut pipeline, mut desktop, _) = holding_a_drag();
+    pipeline.suspend(&mut desktop);
+    assert!(desktop.input.held().is_empty(), "suspend");
+
+    // A calibration reload swaps the pinch model mid-drag.
+    let (mut pipeline, mut desktop, _) = holding_a_drag();
+    pipeline.set_pinch(
+        PinchModel {
+            space: PinchSpace::Image,
+            open_hu: 1.2,
+            closed_hu: 0.1,
+        },
+        &mut desktop,
+    );
+    assert!(desktop.input.held().is_empty(), "set_pinch");
+
+    // Calibration turns gestures off: the drag is released at once, and the next frame draws
+    // nothing and presses nothing.
+    let (mut pipeline, mut desktop, rest) = holding_a_drag();
+    pipeline.set_gestures(false, &mut desktop);
+    assert!(desktop.input.held().is_empty(), "set_gestures");
+    let calls = desktop.input.calls.len();
+    let draws = desktop.overlay.calls.len();
+    for frame in &rest[..60] {
+        pipeline.on_frame(frame, frame.t_capture_us, &mut desktop, &|| None);
+    }
+    assert_eq!(desktop.input.calls.len(), calls, "input while calibrating");
+    assert_eq!(
+        desktop.overlay.calls.len(),
+        draws,
+        "drawing while calibrating"
+    );
+    assert!(pipeline.hands().right.is_some(), "hands still conditioned");
+
+    // The input-level guard catches a press the gesture layer never released.
+    let (_pipeline, desktop, _) = holding_a_drag();
+    let mut guard = handos::pressed::Guarded::new(desktop);
+    handos_platform::Input::button(&mut guard, handos_platform::Button::Left, true);
+    guard.release_all();
+    assert!(guard.inner().input.held().is_empty(), "guard");
+}
+
+#[test]
+fn asleep_with_the_hotkey_wake_no_gesture_wakes() {
+    use handos::pipeline::{Config, Pipeline};
+
+    let mut desktop = desktop();
+    let mut pipeline = Pipeline::new(Config {
+        gesture_wake: false,
+        ..Config::default()
+    });
+    let mut woke = 0;
+    for frame in frames("palm-good.htrace") {
+        let step = pipeline.on_frame(&frame, frame.t_capture_us, &mut desktop, &|| None);
+        woke += usize::from(step.mode_changed.is_some());
+    }
+    assert_eq!(
+        woke, 0,
+        "open palms woke the pipeline with clutch.wake: hotkey"
+    );
+    assert!(desktop.overlay.calls.is_empty(), "drew while asleep");
 }

@@ -1,5 +1,8 @@
 //! A click-through layer surface per output, drawn with its own `Gpu` (created lazily).
-#![allow(unsafe_code)]
+#![allow(
+    unsafe_code,
+    reason = "raw Wayland handles for wgpu, and libc::poll on the display fd"
+)]
 
 use std::{os::fd::AsRawFd, ptr::NonNull, time::Duration};
 

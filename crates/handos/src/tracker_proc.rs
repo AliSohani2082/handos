@@ -1,4 +1,7 @@
-#![allow(unsafe_code)]
+#![allow(
+    unsafe_code,
+    reason = "libc socket, flock and geteuid calls for the tracker socket"
+)]
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -35,10 +38,8 @@ impl Listener {
         }
         let meta = fs::symlink_metadata(&dir)?;
         // SAFETY: geteuid has no arguments and no memory preconditions.
-        if !meta.is_dir()
-            || meta.uid() != unsafe { libc::geteuid() }
-            || meta.permissions().mode() & 0o777 != 0o700
-        {
+        let euid = unsafe { libc::geteuid() };
+        if !meta.is_dir() || meta.uid() != euid || meta.permissions().mode() & 0o777 != 0o700 {
             bail!(
                 "{} must be a private directory owned by this user (0700)",
                 dir.display()
@@ -235,10 +236,15 @@ pub struct Tracker(Child);
 impl Tracker {
     /// Starts the tracker as the leader of its own process group, so `Drop` can stop everything
     /// it started (a wrapper such as `uv run` has the real tracker as a grandchild).
-    pub fn spawn(command: &Path, socket: &Path) -> io::Result<Self> {
-        Command::new(command)
+    pub fn spawn(command: &[String], socket: &Path, args: &[String]) -> io::Result<Self> {
+        let (program, fixed) = command
+            .split_first()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "empty tracker command"))?;
+        Command::new(program)
+            .args(fixed)
             .arg("--socket")
             .arg(socket)
+            .args(args)
             .process_group(0)
             .spawn()
             .map(Self)
@@ -302,7 +308,8 @@ mod tests {
         )
         .expect("write wrapper");
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).expect("chmod");
-        let tracker = Tracker::spawn(&script, Path::new("/unused")).expect("spawn");
+        let command = [script.to_string_lossy().into_owned()];
+        let tracker = Tracker::spawn(&command, Path::new("/unused"), &[]).expect("spawn");
         let grandchild: libc::pid_t = loop {
             if let Some(pid) = fs::read_to_string(&pidfile)
                 .ok()

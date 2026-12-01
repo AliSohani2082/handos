@@ -1,4 +1,8 @@
-#![allow(clippy::expect_used, unsafe_code)]
+#![allow(
+    clippy::expect_used,
+    unsafe_code,
+    reason = "tests fail loudly on setup errors and call libc to signal the daemon"
+)]
 
 use std::{
     fs,

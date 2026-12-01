@@ -1,6 +1,9 @@
 //! The wgpu backend: every primitive is one instanced quad shaded by its distance to a segment,
-//! so a frame is one draw call (ported from `spikes/overlay-gpu`).
-#![allow(unsafe_code)]
+//! so a frame is one draw call (ported from the M0 overlay spike, see `docs/m0-spike-results.md`).
+#![allow(
+    unsafe_code,
+    reason = "wgpu surface from raw Wayland display and surface handles"
+)]
 
 use std::{ffi::c_void, ptr::NonNull};
 
@@ -10,8 +13,9 @@ use raw_window_handle::{
 
 use crate::{DisplayList, Prim};
 
-/// Room for four hands of 21 bones and 21 joints, plus a few markers. Longer lists are cut.
-pub const MAX_INST: usize = 4 * 42 + 16;
+/// Room for hands plus the stroke-font guidance of the calibration screens (a long sentence is
+/// a few hundred segments). 4096 instances are about 200 KB of GPU buffer. Longer lists are cut.
+pub const MAX_INST: usize = 4096;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
@@ -76,6 +80,23 @@ pub struct Gpu {
     scale: f32,
     scratch: Vec<Inst>,
     adapter: String,
+}
+
+/// Opens a Vulkan adapter without a surface and returns its name: what `handos doctor` uses
+/// to tell whether the chosen driver works, without a window.
+pub fn probe_adapter() -> Result<String, RenderError> {
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.backends = wgpu::Backends::VULKAN;
+    let instance = wgpu::Instance::new(desc);
+    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::LowPower,
+        compatible_surface: None,
+        force_fallback_adapter: false,
+        apply_limit_buckets: false,
+    }))
+    .map_err(|e| RenderError::Adapter(e.to_string()))?;
+    let info = adapter.get_info();
+    Ok(format!("{} ({:?})", info.name, info.backend))
 }
 
 impl Gpu {
@@ -345,7 +366,12 @@ mod tests {
 
     #[test]
     fn instances_are_capped_at_the_buffer_size() {
-        let list = hands(9, |_| [5.0, 5.0]);
+        let dot = Prim::Dot {
+            at: [5.0, 5.0],
+            radius: 1.0,
+            rgba: [1.0; 4],
+        };
+        let list = DisplayList(vec![dot; MAX_INST + 1]);
         let mut out = Vec::new();
         instances(&list, 1.0, &mut out);
         assert_eq!(out.len(), MAX_INST);

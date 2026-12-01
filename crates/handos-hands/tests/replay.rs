@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, reason = "tests fail loudly on setup errors")]
 
 use std::{collections::HashMap, fs::File, io::BufReader, path::Path};
 

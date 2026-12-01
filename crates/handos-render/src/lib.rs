@@ -5,8 +5,9 @@ mod display_list;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub mod skeleton;
+pub mod text;
 
 pub use display_list::{DisplayList, Prim};
 #[cfg(feature = "gpu")]
-pub use gpu::{Gpu, Presented, RenderError};
+pub use gpu::{Gpu, Presented, RenderError, probe_adapter};
 pub use skeleton::{Style, skeleton};

@@ -1,5 +1,5 @@
 //! The one Hyprland query M1 needs: which monitor has focus (the `active-output` mapping target).
-#![allow(unsafe_code)]
+#![allow(unsafe_code, reason = "libc socket calls for the Hyprland IPC query")]
 
 use std::{
     io::{self, Read, Write},
@@ -139,8 +139,96 @@ pub fn parse_focused(json: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// A monitor as `hyprctl -j monitors` describes it: what a `monitor =` rule needs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Monitor {
+    pub name: String,
+    /// Mode size in pixels (before scale and transform).
+    pub width: i64,
+    pub height: i64,
+    pub refresh_rate: f64,
+    pub x: i64,
+    pub y: i64,
+    pub scale: f64,
+    pub transform: i64,
+}
+
+/// Every enabled monitor, or `None` when not on Hyprland or the query fails.
+pub fn monitors() -> Option<Vec<Monitor>> {
+    parse_monitors(&query("j/monitors")?)
+}
+
+pub fn parse_monitors(json: &str) -> Option<Vec<Monitor>> {
+    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    let int = |m: &serde_json::Value, k: &str| m.get(k).and_then(serde_json::Value::as_i64);
+    let float = |m: &serde_json::Value, k: &str| m.get(k).and_then(serde_json::Value::as_f64);
+    value
+        .as_array()?
+        .iter()
+        .filter(|m| m.get("disabled").and_then(serde_json::Value::as_bool) != Some(true))
+        .map(|m| {
+            Some(Monitor {
+                name: m.get("name")?.as_str()?.to_owned(),
+                width: int(m, "width")?,
+                height: int(m, "height")?,
+                refresh_rate: float(m, "refreshRate")?,
+                x: int(m, "x")?,
+                y: int(m, "y")?,
+                scale: float(m, "scale")?,
+                transform: int(m, "transform").unwrap_or(0),
+            })
+        })
+        .collect()
+}
+
+/// The `monitor =` rule (also the argument of `hyprctl keyword monitor`) that keeps the
+/// monitor's mode, scale and transform and moves it to `x`, `y` in logical pixels.
+pub fn monitor_rule(m: &Monitor, x: i32, y: i32) -> String {
+    let mut rule = format!(
+        "{},{}x{}@{:.2},{}x{},{}",
+        m.name,
+        m.width,
+        m.height,
+        m.refresh_rate,
+        x,
+        y,
+        trim_float(m.scale)
+    );
+    if m.transform != 0 {
+        rule.push_str(&format!(",transform,{}", m.transform));
+    }
+    rule
+}
+
+fn trim_float(v: f64) -> String {
+    let text = format!("{v:.3}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn monitors_parse_and_rules_keep_mode_scale_and_transform() {
+        let json = include_str!("../tests/fixtures/monitors.json");
+        let monitors = super::parse_monitors(json).expect("monitors");
+        assert!(monitors.len() >= 2, "{monitors:?}");
+        let laptop = &monitors[0];
+        assert_eq!(laptop.name, "eDP-1");
+        assert_eq!(
+            super::monitor_rule(laptop, 640, 1440),
+            "eDP-1,1920x1080@60.10,640x1440,1"
+        );
+        let rotated = super::Monitor {
+            scale: 1.25,
+            transform: 1,
+            ..laptop.clone()
+        };
+        assert_eq!(
+            super::monitor_rule(&rotated, 0, 0),
+            "eDP-1,1920x1080@60.10,0x0,1.25,transform,1"
+        );
+    }
+
     use super::*;
 
     const SAMPLE: &str = include_str!("../tests/fixtures/monitors.json");
