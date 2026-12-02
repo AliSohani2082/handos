@@ -361,10 +361,12 @@ impl Settings {
             return Err("tracker.resolution must be [width, height], both > 0".into());
         }
         for (name, f) in [("filter", t.filter), ("filter_world", t.filter_world)] {
-            if !(f.min_cutoff > 0.0 && f.beta >= 0.0 && f.d_cutoff > 0.0)
-                || ![f.min_cutoff, f.beta, f.d_cutoff]
+            if !(f.min_cutoff > 0.0
+                && f.beta >= 0.0
+                && f.d_cutoff > 0.0
+                && [f.min_cutoff, f.beta, f.d_cutoff]
                     .iter()
-                    .all(|v| v.is_finite())
+                    .all(|v| v.is_finite()))
             {
                 return Err(format!(
                     "tracker.{name}: min_cutoff and d_cutoff must be > 0, beta >= 0"
