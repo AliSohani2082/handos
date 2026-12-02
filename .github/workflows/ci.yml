@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Mirrors this repo's own documented commands (CLAUDE.md "Build, Test, and
+# Run"), not a reinvented set: cargo fmt/clippy/build/test for the Rust
+# workspace, uv/pytest for the Python tracker. Nothing here has run before
+# this PR; expect the first real run to need at least one follow-up fix.
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The workspace's native dependencies (handos' own Cargo.toml):
+      # wayland-backend's client_system feature and smithay-client-toolkit's
+      # xkbcommon feature link libwayland-client and libxkbcommon through
+      # pkg-config at build time. wgpu's vulkan backend does not need the
+      # Vulkan loader to build (ash's default "loaded" feature dlopens it at
+      # run time instead), so no libvulkan-dev here.
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev
+
+      # Reads rust-toolchain.toml at the repo root (channel = "stable",
+      # components = ["rustfmt", "clippy"]) explicitly, rather than relying
+      # on it being auto-detected.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: cargo build
+        run: cargo build --workspace
+
+      - name: cargo test
+        run: cargo test --workspace
+
+  python-tracker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: trackers/mediapipe-py
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.12"
+
+      - name: uv run pytest
+        run: uv run pytest
