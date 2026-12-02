@@ -15,7 +15,7 @@ import math
 
 from handos_research_poses.htrace import Landmarks
 
-LEFT = 0  # crates/handos-proto/src/frame.rs: 0 is Left, 1 is Right.
+LEFT, RIGHT = 0, 1  # crates/handos-proto/src/frame.rs: 0 is Left, 1 is Right.
 KNUCKLES = (5, 9, 17)
 
 
@@ -28,13 +28,17 @@ def normalize(landmarks: Landmarks, handedness: int) -> Landmarks:
     """
     if len(landmarks) != 21:
         raise ValueError(f"expected 21 landmarks, got {len(landmarks)}")
+    # The reader does no checking, so an unknown value here would otherwise
+    # pass silently as a right hand and mislabel every sample it touches.
+    if handedness not in (LEFT, RIGHT):
+        raise ValueError(f"handedness must be {LEFT} (left) or {RIGHT} (right), got {handedness}")
     if handedness == LEFT:
         landmarks = tuple((-x, y, z) for x, y, z in landmarks)
 
     centre = tuple(sum(landmarks[i][axis] for i in KNUCKLES) / 3 for axis in range(3))
     points = [(x - centre[0], y - centre[1], z - centre[2]) for x, y, z in landmarks]
 
-    scale = max(math.dist(points[i], (0.0, 0.0, 0.0)) for i in KNUCKLES)
+    scale = max(math.hypot(*points[i]) for i in KNUCKLES)
     # p0 - p9 and p17 - p5 both run across the palm, so their sum keeps a
     # length with the hand square to the camera, where a palm normal collapses.
     turn_x = (points[0][0] - points[9][0]) + (points[17][0] - points[5][0])

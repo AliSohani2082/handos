@@ -3,9 +3,7 @@ import math
 import pytest
 
 from handos_research_poses.htrace import HandSample, Landmarks
-from handos_research_poses.normalize import KNUCKLES, LEFT, normalize
-
-RIGHT = 1
+from handos_research_poses.normalize import KNUCKLES, LEFT, RIGHT, normalize
 
 # A plausible right hand, palm square to the camera (every z equal), fingers
 # up: wrist 0, thumb 1-4, index 5-8, middle 9-12, ring 13-16, pinky 17-20.
@@ -37,13 +35,9 @@ FACING: Landmarks = (
 TILTED: Landmarks = tuple((x, y, z + 0.3 * y) for x, y, z in FACING)
 
 
-def sample(landmarks: Landmarks, handedness: int) -> HandSample:
-    return HandSample(image=landmarks, world=None, handedness=handedness, t_us=0, label="test/pose")
-
-
 def normalized(landmarks: Landmarks, handedness: int = RIGHT) -> Landmarks:
-    hand = sample(landmarks, handedness)
-    return normalize(hand.image, hand.handedness)
+    sample = HandSample(image=landmarks, world=None, handedness=handedness, t_us=0, label="test/pose")
+    return normalize(sample.image, sample.handedness)
 
 
 def close(a: Landmarks, b: Landmarks, tolerance: float = 1e-6) -> bool:
@@ -126,3 +120,6 @@ def test_degenerate_hand_is_rejected():
 
     with pytest.raises(ValueError, match="21 landmarks"):
         normalized(FACING[:20])
+
+    with pytest.raises(ValueError, match="handedness"):
+        normalized(FACING, handedness=7)
