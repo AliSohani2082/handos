@@ -174,8 +174,9 @@ impl Calibration {
         }
         check_box(calibration.hand_box).map_err(|e| invalid(format!("box: {e}")))?;
         let p = calibration.pinch;
-        if !(p.closed_hu >= 0.0 && p.open_hu - p.closed_hu >= MIN_PINCH_SPAN_HU)
-            || !p.open_hu.is_finite()
+        if !(p.closed_hu >= 0.0
+            && p.open_hu - p.closed_hu >= MIN_PINCH_SPAN_HU
+            && p.open_hu.is_finite())
         {
             return Err(invalid(
                 "pinch: open_hu must exceed closed_hu by at least 0.15".into(),
