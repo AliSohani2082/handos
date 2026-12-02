@@ -1,40 +1,5 @@
 {
-  "scanners": [
-    {
-      "id": "python",
-      "source": "/home/agent/.groma-scanners/node_modules/@groma/scanner-python",
-      "include": [
-        "**/*.py",
-        "**/pyproject.toml",
-        "**/setup.cfg",
-        "**/requirements.txt"
-      ],
-      "exclude": [
-        ".venv/",
-        "venv/",
-        "__pycache__/",
-        "test/",
-        "tests/",
-        "test_*.py",
-        "*_test.py",
-        "conftest.py",
-        "build/",
-        "dist/"
-      ]
-    },
-    {
-      "id": "rust",
-      "source": "/home/agent/.groma-scanners/node_modules/@groma/scanner-rust",
-      "include": [
-        "**/*.rs",
-        "**/Cargo.toml"
-      ],
-      "exclude": [
-        "target/",
-        "vendor/"
-      ]
-    }
-  ],
+  "scanners": [],
   "workSources": [],
   "webHost": "127.0.0.1"
 }
