@@ -7,3 +7,8 @@ __pycache__/
 # Local leftovers of the M0 spikes deleted in M1 (build output, the model, raw camera video);
 # the spike code and landmark recordings are in git history.
 /spikes/
+
+# graphify knowledge graph, rebuilt locally per checkout
+/graphify-out/
+# orchestrator notes for Ali, local only
+/ali-instructions.md
