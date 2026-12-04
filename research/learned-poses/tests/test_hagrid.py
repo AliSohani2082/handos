@@ -1,4 +1,8 @@
+import http.server
+import io
 import json
+import threading
+import zipfile
 
 import numpy as np
 import pytest
@@ -7,10 +11,109 @@ from conftest import IMAGES, PEOPLE, SPLIT, hand, write_split
 from handos_research_poses import hagrid
 from handos_research_poses.normalize import LEFT, RIGHT
 
-# Nothing here reaches the network: every split is written locally first, and
-# `fetch` only downloads the class files that are missing from its cache.
+# Nothing here reaches the real dataset. Splits are either written straight
+# into `fetch`'s cache, or served from a local stand-in for the archive.
 
 RESTING = hagrid.GESTURES.index("no_gesture")
+DECOY = "annotations/train/images-would-live-here.bin"
+DECOY_BYTES = 8 << 20
+
+
+def _archive() -> bytes:
+    """A stand-in annotations.zip: the 19 class files, then a large member.
+
+    The large member is incompressible, sits after everything `fetch` wants,
+    and is never asked for, so the bytes served say whether ranges were used.
+    """
+    buffer = io.BytesIO()
+    rng = np.random.default_rng(0)
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for gesture in hagrid.GESTURES:
+            entries = {
+                f"{gesture}-0": {
+                    "labels": [gesture],
+                    "hand_landmarks": [hand(0, rng)],
+                    "user_id": "person-a",
+                }
+            }
+            archive.writestr(f"annotations/train/{gesture}.json", json.dumps(entries))
+        archive.writestr(DECOY, rng.bytes(DECOY_BYTES))
+    return buffer.getvalue()
+
+
+class _Served(http.server.BaseHTTPRequestHandler):
+    archive = b""
+    bytes_served = 0
+    honour_ranges = True
+
+    def do_HEAD(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler's naming
+        self._reply(body=False)
+
+    def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler's naming
+        self._reply(body=True)
+
+    def _reply(self, *, body: bool) -> None:
+        data, status = type(self).archive, 200
+        span = self.headers.get("Range")
+        if span and type(self).honour_ranges:
+            start, end = (int(value) for value in span.removeprefix("bytes=").split("-"))
+            data, status = data[start : end + 1], 206
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Accept-Ranges", "bytes")
+        self.end_headers()
+        if body:
+            type(self).bytes_served += len(data)
+            self.wfile.write(data)
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+
+@pytest.fixture
+def archive_url(monkeypatch):
+    """Serve a stand-in archive on localhost and point `hagrid` at it."""
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    _Served.archive, _Served.bytes_served, _Served.honour_ranges = _archive(), 0, True
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Served)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}/annotations.zip"
+    monkeypatch.setattr(hagrid, "ARCHIVE_URL", url)
+    try:
+        yield url
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+
+
+def test_fetch_takes_the_19_class_files_and_nothing_else(tmp_path, archive_url):
+    paths = hagrid.fetch("train", cache=tmp_path)
+
+    assert sorted(paths) == sorted(hagrid.GESTURES)
+    assert all(path.exists() for path in paths.values())
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        f"train-{gesture}.json" for gesture in hagrid.GESTURES
+    )
+    # Ranges, not a download of the whole archive: the decoy is never asked for.
+    assert _Served.bytes_served < DECOY_BYTES // 2
+    assert json.loads(paths["rock"].read_text())["rock-0"]["labels"] == ["rock"]
+
+
+def test_fetch_leaves_a_cached_file_alone(tmp_path, archive_url):
+    hagrid.fetch("train", cache=tmp_path)
+    before = _Served.bytes_served
+    hagrid.fetch("train", cache=tmp_path)
+
+    assert _Served.bytes_served == before  # nothing was asked for a second time
+
+
+def test_fetch_refuses_a_server_that_ignores_the_range(tmp_path, archive_url):
+    _Served.honour_ranges = False
+    with pytest.raises(OSError, match="expected 206"):
+        hagrid.fetch("train", cache=tmp_path)
+    assert list(tmp_path.iterdir()) == []  # no half-written file left behind
 
 
 def a_hand(gesture: int = 0) -> np.ndarray:
