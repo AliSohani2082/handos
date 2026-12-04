@@ -70,13 +70,18 @@ class _Served(http.server.BaseHTTPRequestHandler):
         pass
 
 
+class _Quiet(http.server.ThreadingHTTPServer):
+    def handle_error(self, *args: object) -> None:
+        pass  # the range test aborts mid-read on purpose; its traceback is noise
+
+
 @pytest.fixture
 def archive_url(monkeypatch):
     """Serve a stand-in archive on localhost and point `hagrid` at it."""
     monkeypatch.setenv("no_proxy", "127.0.0.1")
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
     _Served.archive, _Served.bytes_served, _Served.honour_ranges = _archive(), 0, True
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Served)
+    server = _Quiet(("127.0.0.1", 0), _Served)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}/annotations.zip"
