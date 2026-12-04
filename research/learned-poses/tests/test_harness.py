@@ -149,6 +149,11 @@ def test_leave_one_person_out_holds_out_each_person():
         sum(r.accuracy * r.n_test for r in folds.values()) / len(samples)
     )
 
+    again = leave_one_person_out(CentroidArm(), samples, people, seed=7)
+    assert [(p, r.accuracy) for p, r in again.items()] == [
+        (p, r.accuracy) for p, r in folds.items()
+    ]
+
 
 def test_wrong_probability_shape_is_rejected():
     class ShortArm(CentroidArm):
@@ -160,6 +165,18 @@ def test_wrong_probability_shape_is_rejected():
     train, test = fixed_split(corpus()[0])
     with pytest.raises(ValueError, match="then none"):
         evaluate_split(ShortArm(), train, test, seed=7)
+
+
+def test_probabilities_that_are_not_finite_are_rejected():
+    class DivergedArm(CentroidArm):
+        name = "diverged"
+
+        def predict_proba(self, X: np.ndarray) -> np.ndarray:
+            return np.full((len(X), len(self._centroids)), np.nan)
+
+    train, test = fixed_split(corpus()[0])
+    with pytest.raises(ValueError, match="not finite"):
+        evaluate_split(DivergedArm(), train, test, seed=7)
 
 
 def test_label_only_in_the_test_set_is_rejected():

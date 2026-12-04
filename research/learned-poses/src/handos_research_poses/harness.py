@@ -140,6 +140,10 @@ def _evaluate(
             f"{arm.name}.predict_proba returned {proba.shape}, expected {expected}: "
             "one column per pose in label order, then none"
         )
+    # argmax on a row of NaN silently returns column 0, so a diverged head
+    # would otherwise report a plausible accuracy instead of failing.
+    if not np.isfinite(proba).all():
+        raise ValueError(f"{arm.name}.predict_proba returned values that are not finite")
     accuracy = float(np.mean(proba.argmax(axis=1) == y_test))
     return Evaluation(arm.name, labels, accuracy, fit_seconds, len(train), len(test))
 
