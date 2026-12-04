@@ -132,6 +132,9 @@ def train(
         raise ValueError(f"expected an (n, {EMBEDDER[0]}) array, got {X.shape}")
     if len(X) != len(y):
         raise ValueError(f"{len(X)} samples but {len(y)} labels")
+    # An (0, 42) array passes every other check, then divides by zero below.
+    if len(X) == 0:
+        raise ValueError("no samples to train on")
     if classes < 2:
         raise ValueError(f"need at least 2 classes, got {classes}")
     if y.size and (y.min() < 0 or y.max() >= classes):

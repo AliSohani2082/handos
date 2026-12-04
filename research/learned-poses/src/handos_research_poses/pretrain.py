@@ -59,7 +59,20 @@ def main(argv: list[str] | None = None) -> int:
     for epoch, loss in enumerate(losses, start=1):
         print(f"epoch {epoch:>3} loss {loss:.4f}")
     print(f"train accuracy {embedder.accuracy(layers, train.X, train.y):.4f}")
-    print(f"held-out accuracy {embedder.accuracy(layers, test.X, test.y):.4f}")
+    print(f"held-out accuracy {embedder.accuracy(layers, test.X, test.y):.4f} over all frames")
+    # Per gesture as well: the test split is uncapped and nearly every image
+    # contributes a resting hand, so no_gesture is much the largest class
+    # there and one weak gesture can hide inside the overall number.
+    scores = {
+        name: (
+            embedder.accuracy(layers, test.X[test.y == index], test.y[test.y == index]),
+            int((test.y == index).sum()),
+        )
+        for index, name in enumerate(hagrid.GESTURES)
+    }
+    print("held-out accuracy per gesture, worst first:")
+    for name, (score, frames) in sorted(scores.items(), key=lambda pair: pair[1]):
+        print(f"  {name:<18} {score:.4f}  {frames} frames")
 
     sha256 = embedder.save(layers[: embedder.DEPTH], options.out)
     print(f"wrote {options.out} ({options.out.stat().st_size} bytes)")
