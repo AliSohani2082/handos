@@ -40,7 +40,9 @@ WEIGHTS_PATH = Path(__file__).parent / "weights" / f"hand-embedder-v{VERSION}.np
 # with its defaults (seed 0, 40 epochs, batch 256, rate 1e-3, 6000 hands per
 # gesture): 228,000 training samples, 0.9924 on them and 0.9810 on HaGRID's
 # own test split of 211,464 samples, which shares no person with the training
-# split. 4 December 2026, 109,696 float32 parameters in 438,912 bytes.
+# split; the weakest gesture there is `one` at 0.9381, and no_gesture, the
+# largest class, 0.9503. 4 December 2026, 109,696 float32 parameters in
+# 438,912 bytes. Three runs of `pretrain` produced this same hash.
 WEIGHTS_SHA256 = "a579ce7a27ad45324fae3993dbc78fcb3aab85068d92b39f78b6cb30ecce024e"
 
 Layers = list[tuple[np.ndarray, np.ndarray]]
