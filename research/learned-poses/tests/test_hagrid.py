@@ -111,7 +111,7 @@ def test_fetch_leaves_a_cached_file_alone(tmp_path, archive_url):
 
 def test_fetch_refuses_a_server_that_ignores_the_range(tmp_path, archive_url):
     _Served.honour_ranges = False
-    with pytest.raises(OSError, match="expected 206"):
+    with pytest.raises(ValueError, match="expected 206"):
         hagrid.fetch("train", cache=tmp_path)
     assert list(tmp_path.iterdir()) == []  # no half-written file left behind
 

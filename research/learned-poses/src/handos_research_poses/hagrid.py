@@ -114,8 +114,10 @@ class _Ranges(io.RawIOBase):
         with urllib.request.urlopen(request, timeout=300) as response:
             # 206 is the only success that honoured the range; a 200 would be
             # the whole archive and would silently return the wrong bytes.
+            # ValueError, not OSError: `zipfile` catches OSError here and
+            # reports "File is not a zip file", losing the actual reason.
             if response.status != 206:
-                raise OSError(f"range request returned {response.status}, expected 206")
+                raise ValueError(f"range request returned {response.status}, expected 206")
             data = response.read(want)
         if not data:
             raise OSError(f"range {self.pos}-{last} returned no data")
