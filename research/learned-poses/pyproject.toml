@@ -3,7 +3,7 @@ name = "handos-research-poses"
 version = "0.1.0"
 description = "Track R: learned hand-pose research for handOs"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["numpy>=2.0"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.17"]
