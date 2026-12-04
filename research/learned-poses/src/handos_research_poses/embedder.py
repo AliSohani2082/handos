@@ -36,9 +36,12 @@ DEPTH = len(EMBEDDER) - 1  # three layers ship; the fourth is the dropped head
 VERSION = 1
 WEIGHTS_PATH = Path(__file__).parent / "weights" / f"hand-embedder-v{VERSION}.npy"
 # Recorded like the tracker model's hash (trackers/mediapipe-py model.py), and
-# checked on every load. Produced by `python -m handos_research_poses.pretrain`
-# with its default settings; see that module for the run this came from.
-WEIGHTS_SHA256 = "4f6d0b9f22ffcf2e2b34a22a48e8ae2d1a6ca2ad4bbf3bdcb6d5ad52b1b35d58"
+# checked on every load. Written by `python -m handos_research_poses.pretrain`
+# with its defaults (seed 0, 40 epochs, batch 256, rate 1e-3, 6000 hands per
+# gesture): 228,000 training samples, 0.9924 on them and 0.9810 on HaGRID's
+# own test split of 211,464 samples, which shares no person with the training
+# split. 4 December 2026, 109,696 float32 parameters in 438,912 bytes.
+WEIGHTS_SHA256 = "a579ce7a27ad45324fae3993dbc78fcb3aab85068d92b39f78b6cb30ecce024e"
 
 Layers = list[tuple[np.ndarray, np.ndarray]]
 
