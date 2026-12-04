@@ -46,10 +46,10 @@ class _Served(http.server.BaseHTTPRequestHandler):
     bytes_served = 0
     honour_ranges = True
 
-    def do_HEAD(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler's naming
+    def do_HEAD(self) -> None:  # the name BaseHTTPRequestHandler dispatches to
         self._reply(body=False)
 
-    def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler's naming
+    def do_GET(self) -> None:  # the name BaseHTTPRequestHandler dispatches to
         self._reply(body=True)
 
     def _reply(self, *, body: bool) -> None:
