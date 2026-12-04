@@ -25,6 +25,7 @@ finite differences.
 from __future__ import annotations
 
 import hashlib
+import itertools
 from pathlib import Path
 
 import numpy as np
@@ -49,7 +50,7 @@ def initialise(sizes: tuple[int, ...], rng: np.random.Generator) -> Layers:
             rng.standard_normal((a, b), dtype=np.float32) * np.float32(np.sqrt(2.0 / a)),
             np.zeros(b, dtype=np.float32),
         )
-        for a, b in zip(sizes, sizes[1:], strict=False)
+        for a, b in itertools.pairwise(sizes)
     ]
 
 
@@ -207,8 +208,7 @@ def _adam(
 
 
 def _shapes() -> list[tuple[int, ...]]:
-    sizes = list(zip(EMBEDDER, EMBEDDER[1:], strict=False))
-    return [shape for a, b in sizes for shape in ((a, b), (b,))]
+    return [shape for a, b in itertools.pairwise(EMBEDDER) for shape in ((a, b), (b,))]
 
 
 def save(layers: Layers, path: Path = WEIGHTS_PATH) -> str:

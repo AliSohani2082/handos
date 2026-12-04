@@ -105,7 +105,7 @@ class _Ranges(io.RawIOBase):
         self.pos = max(0, base + offset)
         return self.pos
 
-    def readinto(self, buffer) -> int:  # noqa: ANN001 - the io.RawIOBase signature
+    def readinto(self, buffer) -> int:  # the io.RawIOBase signature, untyped
         want = min(len(buffer), self.size - self.pos)
         if want <= 0:
             return 0
