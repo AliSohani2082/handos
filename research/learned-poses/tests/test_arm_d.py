@@ -15,7 +15,7 @@ import math
 import numpy as np
 import pytest
 
-from handos_research_poses.arm_d import ArmD, extension, rule
+from handos_research_poses.arm_d import ArmD, extension, extensions, rule
 from handos_research_poses.harness import NONE, evaluate_split, label_order
 from handos_research_poses.htrace import HandSample, Landmarks
 
@@ -167,6 +167,20 @@ def test_arm_d_predictions_match_the_rust_rule_on_the_shared_fixture():
         # and ArmD breaks the tie by label order - that is the baseline's
         # limitation, not a bug in the port.
         assert EXPECTED_BUCKET[predicted_label] == bucket
+
+
+def test_arm_d_does_not_divide_by_zero_when_a_bucket_was_never_learned():
+    # Train only on fist and none: no column ever learns the "open" bucket.
+    arm = ArmD()
+    X_train = np.stack([_hand((BENT,) * 5), _hand((HALF,) * 5)])
+    arm.fit(X_train, np.array([0, 1]), seed=0)
+
+    open_hand = _hand((STRAIGHT,) * 5)
+    proba = arm.predict_proba(np.stack([extensions(open_hand)]))
+
+    assert proba.shape == (1, 2)
+    assert np.isfinite(proba).all()
+    assert proba.sum() == pytest.approx(0.0)  # no column could claim this "open" row
 
 
 def test_arm_d_satisfies_the_arm_protocol():

@@ -95,5 +95,8 @@ class ArmD:
         for i, row in enumerate(X):
             bucket, score = rule(row)
             cols = np.flatnonzero(column_bucket == bucket)
-            proba[i, cols] = score / len(cols)
+            # No column learned this bucket (e.g. no training row ever scored
+            # "open"): leave the row at zero rather than dividing by zero.
+            if len(cols):
+                proba[i, cols] = score / len(cols)
         return proba
