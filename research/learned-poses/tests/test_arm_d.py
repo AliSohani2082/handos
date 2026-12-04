@@ -160,11 +160,13 @@ def test_arm_d_predictions_match_the_rust_rule_on_the_shared_fixture():
     for sample, predicted_label in zip(test, predicted, strict=True):
         bucket, _ = rule(arm.featurize(sample))
         assert bucket == EXPECTED_BUCKET[sample.label]
-        # The predicted *label* is only meaningful for buckets the rule can
-        # actually name; "other" is shared by point, peace and none, so the
-        # rule alone cannot tell those apart (that's why it is a baseline).
-        if bucket != "other":
-            assert predicted_label == sample.label
+        # The rule only names open/fist/other, so it can only promise the
+        # *bucket* is right, not the label: "other" is shared by point,
+        # peace and none, and "fist" is shared by fist and thumb_up (the
+        # fist score skips the thumb), so those pairs are genuinely tied
+        # and ArmD breaks the tie by label order - that is the baseline's
+        # limitation, not a bug in the port.
+        assert EXPECTED_BUCKET[predicted_label] == bucket
 
 
 def test_arm_d_satisfies_the_arm_protocol():
