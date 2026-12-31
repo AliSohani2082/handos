@@ -303,14 +303,8 @@ impl OutputHandler for Wayland {
         let Some(info) = self.output_info(id, &wl) else {
             return;
         };
-        if info.scale.fract() != 0.0 {
-            tracing::warn!(
-                output = info.name,
-                scale = info.scale,
-                "fractional output scale is untested"
-            );
-        }
-        tracing::info!(output = info.name, rect = ?info.logical_rect, "output added");
+        let (rect, scale) = (info.logical_rect, info.scale);
+        tracing::info!(output = info.name, ?rect, scale, "output added");
         self.outputs.push(Output {
             surface: None,
             pointer: input::OutputPointer::default(),

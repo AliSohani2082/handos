@@ -34,7 +34,7 @@ pub struct OutputInfo {
     /// Connector name such as `eDP-1`, as `mapping.target` and `overlay.outputs` name it.
     pub name: String,
     pub logical_rect: Rect,
-    /// Fractional on outputs with fractional scaling, which M1 has not tested.
+    /// Fractional on outputs with fractional scaling.
     pub scale: f64,
     /// Physical size in millimetres as the monitor reports it (EDID), in the same orientation
     /// as `logical_rect`; `[0, 0]` when unknown (projectors, some virtual outputs).
