@@ -170,8 +170,9 @@ declare handos: {
 		-- Waits. Puts text into a window: with `at`, clicks there first. Needs input.keyboard; with
 		-- `at` also input.pointer; to paste also clipboard.read and clipboard.write.
 		insert_text: (text: string, opts: InsertTextOptions?) -> (),
-		-- Waits. Pastes a picture: with `at`, clicks there first. Needs input.keyboard,
-		-- input.pointer, clipboard.read and clipboard.write.
+		-- Waits. Pastes a picture: with `at`, clicks there first. The clipboard then gets back what
+		-- was on it before. Needs input.keyboard, input.pointer, clipboard.read and
+		-- clipboard.write.
 		insert_image: (image: Image, opts: InsertImageOptions?) -> (),
 		-- The clipboard.
 		clipboard: {
@@ -888,7 +889,8 @@ export type ClickOptions = {
 export type InsertTextOptions = {
 	-- Clicks there first. Default: where the keyboard focus is.
 	at: PointLike?,
-	-- "type" keys the text in; "paste" goes through the clipboard. Default "type".
+	-- "type" keys the text in; "paste" goes through the clipboard, which then gets back what was
+	-- on it before. Default "type".
 	method: ("type" | "paste")?,
 }
 

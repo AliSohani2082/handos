@@ -400,6 +400,18 @@ impl System for X11 {
         self.clipboard.set(clip)
     }
 
+    fn clipboard_keep(&mut self, token: u64) -> Result<(), PlatformError> {
+        self.clipboard.keep(token)
+    }
+
+    fn clipboard_restore(&mut self) -> Result<(), PlatformError> {
+        self.clipboard.restore()
+    }
+
+    fn clipboard_fetches(&self) -> Option<u64> {
+        self.clipboard.fetches()
+    }
+
     fn capture(
         &mut self,
         token: u64,

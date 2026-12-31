@@ -46,7 +46,11 @@ use wayland_server::{
 };
 use xkbcommon::xkb;
 
-use crate::{EventQueue, OverlayOutputs, Wayland, connect_to};
+use crate::{
+    EventQueue, OverlayOutputs, Wayland,
+    clipboard::{Content, Format},
+    connect_to,
+};
 
 #[derive(Default)]
 struct Record {
@@ -554,10 +558,8 @@ requests!(
     source::ExtDataControlSourceV1,
     |_s, _c, _o, r, d, _dh, _i| {
         if let offer::Request::Receive { mime_type, fd } = r {
-            assert!(matches!(
-                mime_type.as_str(),
-                "text/plain;charset=utf-8" | "image/png"
-            ));
+            let types = d.data::<Types>().unwrap().lock().unwrap();
+            assert!(types.contains(&mime_type), "{mime_type}");
             d.send(mime_type, fd.as_fd());
         }
     }
@@ -812,6 +814,73 @@ fn what_was_just_copied_is_there_at_once_until_another_program_copies() {
     }
     other.client.clipboard_set(text("theirs")).unwrap();
     other.sync();
+    assert_eq!(paste(&mut desktop, &mut other), text("theirs"));
+}
+
+/// Has `reader` remember everything that `owner` has copied.
+fn keep(reader: &mut Desktop, owner: &mut Desktop) -> Vec<Format> {
+    reader.sync();
+    reader.client.clipboard_keep(9).unwrap();
+    reader.sync();
+    owner.sync();
+    assert!(matches!(reader.answer(9).unwrap(), SystemReply::Kept));
+    let mut formats = reader.client.clipboard.kept();
+    formats.sort();
+    formats
+}
+
+#[test]
+fn a_page_comes_back_with_all_its_formats_after_a_paste() {
+    let mut desktop = Desktop::new(Mode::Normal);
+    let mut other = desktop.neighbour();
+    let page = [
+        ("text/html", "<b>خانه</b>"),
+        ("text/plain;charset=utf-8", "خانه"),
+        ("text/x-moz-url", "https://example.org"),
+    ];
+    let page = page.map(|(name, data)| (name.to_owned(), data.as_bytes().to_vec()));
+    let content = Content::Kept(page.to_vec());
+    let qh = other.client.qh.clone();
+    other.client.clipboard.set(Some(content), &qh).unwrap();
+    other.sync();
+    assert_eq!(keep(&mut desktop, &mut other), page);
+
+    let text = |text: &str| Some(Clip::Text(text.into()));
+    desktop.client.clipboard_set(text("pasted")).unwrap();
+    desktop.sync();
+    assert_eq!(desktop.client.clipboard_fetches(), Some(0));
+    assert_eq!(paste(&mut other, &mut desktop), text("pasted"));
+    assert_eq!(desktop.client.clipboard_fetches(), Some(1));
+
+    desktop.client.clipboard_restore().unwrap();
+    desktop.sync();
+    assert_eq!(keep(&mut other, &mut desktop), page);
+    // It comes from handOs now, which finds it there as well.
+    desktop.client.clipboard_get(5).unwrap();
+    let answer = desktop.answer(5).unwrap();
+    assert!(matches!(answer, SystemReply::Clipboard(clip) if clip == text("خانه")));
+}
+
+#[test]
+fn an_empty_clipboard_is_empty_again_and_a_new_copy_is_left_alone() {
+    let mut desktop = Desktop::new(Mode::Normal);
+    let mut other = desktop.neighbour();
+    let text = |text: &str| Some(Clip::Text(text.into()));
+    assert!(keep(&mut desktop, &mut other).is_empty());
+    desktop.client.clipboard_set(text("pasted")).unwrap();
+    desktop.client.clipboard_restore().unwrap();
+    desktop.sync();
+    assert_eq!(paste(&mut other, &mut desktop), None);
+
+    keep(&mut desktop, &mut other);
+    desktop.client.clipboard_set(text("pasted")).unwrap();
+    desktop.sync();
+    assert!(desktop.client.clipboard_fetches().is_some());
+    other.client.clipboard_set(text("theirs")).unwrap();
+    other.sync();
+    desktop.sync();
+    assert_eq!(desktop.client.clipboard_fetches(), None);
+    desktop.client.clipboard_restore().unwrap();
     assert_eq!(paste(&mut desktop, &mut other), text("theirs"));
 }
 

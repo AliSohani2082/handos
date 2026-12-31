@@ -113,6 +113,15 @@ impl System for Backend {
     fn clipboard_set(&mut self, clip: Option<Clip>) -> Result<(), PlatformError> {
         self.get_mut().clipboard_set(clip)
     }
+    fn clipboard_keep(&mut self, token: u64) -> Result<(), PlatformError> {
+        self.get_mut().clipboard_keep(token)
+    }
+    fn clipboard_restore(&mut self) -> Result<(), PlatformError> {
+        self.get_mut().clipboard_restore()
+    }
+    fn clipboard_fetches(&self) -> Option<u64> {
+        self.get().clipboard_fetches()
+    }
     fn capture(
         &mut self,
         token: u64,

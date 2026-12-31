@@ -146,6 +146,18 @@ impl<D: Input + System> System for Guarded<D> {
         self.inner.clipboard_set(clip)
     }
 
+    fn clipboard_keep(&mut self, token: u64) -> Result<(), PlatformError> {
+        self.inner.clipboard_keep(token)
+    }
+
+    fn clipboard_restore(&mut self) -> Result<(), PlatformError> {
+        self.inner.clipboard_restore()
+    }
+
+    fn clipboard_fetches(&self) -> Option<u64> {
+        self.inner.clipboard_fetches()
+    }
+
     fn capture(
         &mut self,
         token: u64,

@@ -15,10 +15,13 @@ use rustix::{
     fs::{OFlags, fcntl_getfl, fcntl_setfl},
 };
 
+use super::{Content, Format, Unread};
 use crate::wayland_error;
 
 const LIMIT: usize = 64 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(3);
+/// For all formats together: a paste waits for them.
+const KEEP: Duration = Duration::from_millis(700);
 pub(super) const TEXT: &[&str] = &["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
 pub(super) const PNG: &str = "image/png";
 const JPEG: &str = "image/jpeg";
@@ -32,9 +35,9 @@ pub(super) fn types() -> impl Iterator<Item = &'static str> {
 fn transfer(
     mut file: File,
     flags: PollFlags,
+    end: Instant,
     mut step: impl FnMut(&mut File) -> io::Result<bool>,
 ) -> io::Result<()> {
-    let end = Instant::now() + TIMEOUT;
     fcntl_setfl(&file, fcntl_getfl(&file)? | OFlags::NONBLOCK)?;
     loop {
         let left = end
@@ -60,18 +63,40 @@ fn transfer(
     }
 }
 
-pub(super) fn receive(file: File, mime: &str) -> Result<SystemReply, PlatformError> {
+fn read(file: File, end: Instant, limit: usize) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     let mut chunk = [0; 16384];
-    transfer(file, PollFlags::IN, |file| {
+    transfer(file, PollFlags::IN, end, |file| {
         let n = file.read(&mut chunk)?;
-        if bytes.len() + n > LIMIT {
+        if bytes.len() + n > limit {
             return Err(io::Error::other("clipboard exceeds 64 MiB"));
         }
         bytes.extend_from_slice(&chunk[..n]);
         Ok(n == 0)
-    })
-    .map_err(wayland_error)?;
+    })?;
+    Ok(bytes)
+}
+
+/// All the formats that arrive in time. One that fails does not take the others with it.
+pub(super) fn keep(unread: Vec<Unread>) -> Vec<Format> {
+    let end = Instant::now() + KEEP;
+    let mut left = LIMIT;
+    let mut kept = Vec::new();
+    for (mime, file) in unread {
+        if let Ok(bytes) = read(file, end, left) {
+            left -= bytes.len();
+            kept.push((mime, bytes));
+        }
+    }
+    kept
+}
+
+pub(super) fn receive(file: File, mime: &str) -> Result<SystemReply, PlatformError> {
+    let bytes = read(file, Instant::now() + TIMEOUT, LIMIT).map_err(wayland_error)?;
+    decode(&bytes, mime)
+}
+
+pub(super) fn decode(bytes: &[u8], mime: &str) -> Result<SystemReply, PlatformError> {
     let clip = match mime {
         PNG | JPEG => {
             let format = if mime == PNG {
@@ -95,17 +120,23 @@ pub(super) fn receive(file: File, mime: &str) -> Result<SystemReply, PlatformErr
             Clip::Image(Arc::new(image))
         }
         _ => Clip::Text(
-            String::from_utf8(bytes).map_err(|_| wayland_error("clipboard is not UTF-8"))?,
+            str::from_utf8(bytes)
+                .map_err(|_| wayland_error("clipboard is not UTF-8"))?
+                .to_owned(),
         ),
     };
     Ok(SystemReply::Clipboard(Some(clip)))
 }
 
-pub(super) fn send(file: File, clip: &Clip, mime: &str) -> io::Result<()> {
+pub(super) fn send(file: File, content: &Content, mime: &str) -> io::Result<()> {
     let mut png = Vec::new();
-    let mut remaining = match clip {
-        Clip::Text(text) if TEXT.contains(&mime) => text.as_bytes(),
-        Clip::Image(image) if mime == PNG => {
+    let mut remaining = match content {
+        Content::Kept(formats) => formats
+            .iter()
+            .find_map(|(name, bytes)| (name == mime).then_some(bytes.as_slice()))
+            .ok_or(io::ErrorKind::InvalidInput)?,
+        Content::Own(Clip::Text(text)) if TEXT.contains(&mime) => text.as_bytes(),
+        Content::Own(Clip::Image(image)) if mime == PNG => {
             use image::{
                 ImageEncoder,
                 codecs::png::{CompressionType, FilterType, PngEncoder},
@@ -132,7 +163,7 @@ pub(super) fn send(file: File, clip: &Clip, mime: &str) -> io::Result<()> {
     if remaining.is_empty() {
         return Ok(());
     }
-    transfer(file, PollFlags::OUT, |file| {
+    transfer(file, PollFlags::OUT, Instant::now() + TIMEOUT, |file| {
         let written = file.write(remaining)?;
         if written == 0 {
             return Err(io::ErrorKind::WriteZero.into());
@@ -146,10 +177,10 @@ pub(super) fn send(file: File, clip: &Clip, mime: &str) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    fn read(bytes: &[u8], mime: &str) -> Result<SystemReply, PlatformError> {
+    fn pipe_of(bytes: &[u8]) -> File {
         let (reader, writer) = rustix::pipe::pipe().unwrap();
         File::from(writer).write_all(bytes).unwrap();
-        receive(reader.into(), mime)
+        reader.into()
     }
 
     #[test]
@@ -158,7 +189,7 @@ mod tests {
         image::codecs::jpeg::JpegEncoder::new(&mut bytes)
             .encode(&[255, 255, 255], 1, 1, image::ExtendedColorType::Rgb8)
             .unwrap();
-        let SystemReply::Clipboard(Some(Clip::Image(image))) = read(&bytes, JPEG).unwrap() else {
+        let SystemReply::Clipboard(Some(Clip::Image(image))) = decode(&bytes, JPEG).unwrap() else {
             panic!()
         };
         assert_eq!((image.width, image.height), (1, 1));
@@ -168,7 +199,7 @@ mod tests {
     #[test]
     fn malformed_data_does_not_leak_into_errors() {
         for mime in [PNG, JPEG, TEXT[0]] {
-            let error = read(b"private\xff", mime).unwrap_err();
+            let error = receive(pipe_of(b"private\xff"), mime).unwrap_err();
             assert!(!error.to_string().contains("private"));
         }
     }
@@ -179,5 +210,18 @@ mod tests {
         let start = Instant::now();
         assert!(receive(reader.into(), TEXT[0]).is_err());
         assert!(start.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn a_format_that_never_comes_does_not_cost_those_before_it() {
+        let (silent, _writer) = rustix::pipe::pipe().unwrap();
+        let unread = [
+            ("text/html".to_owned(), pipe_of(b"<b>hi</b>")),
+            ("image/png".to_owned(), silent.into()),
+        ];
+        let start = Instant::now();
+        let kept = keep(unread.into());
+        assert_eq!(kept, [("text/html".to_owned(), b"<b>hi</b>".to_vec())]);
+        assert!(start.elapsed() < Duration::from_secs(1));
     }
 }

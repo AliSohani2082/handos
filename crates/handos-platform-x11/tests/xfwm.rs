@@ -753,6 +753,216 @@ fn a_slow_clipboard_owner_has_time_as_long_as_it_goes_on() {
     }
 }
 
+/// A property: its type, the size of its items and its bytes.
+type Content = (u32, u8, Vec<u8>);
+
+/// A program that uses the clipboard without a toolkit.
+struct Program {
+    conn: RustConnection,
+    window: Window,
+}
+
+impl Program {
+    fn start() -> Self {
+        let (conn, screen) = x11rb::connect(None).unwrap();
+        let root = conn.setup().roots[screen].root;
+        let window = window(&conn, root, 60, 60, "clipboard", false);
+        Self { conn, window }
+    }
+
+    fn atom(&self, name: &str) -> u32 {
+        let atom = self.conn.intern_atom(false, name.as_bytes()).unwrap();
+        atom.reply().unwrap().atom
+    }
+
+    /// Copies something in these formats and hands them out until somebody else copies. It
+    /// never answers for the one without a content.
+    fn copy(self, formats: Vec<(u32, Option<Content>)>) {
+        let [clipboard, targets] = ["CLIPBOARD", "TARGETS"].map(|name| self.atom(name));
+        let claim = self
+            .conn
+            .set_selection_owner(self.window, clipboard, CURRENT_TIME);
+        claim.unwrap().check().unwrap();
+        std::thread::spawn(move || {
+            while let Ok(event) = self.conn.wait_for_event() {
+                let asked = match event {
+                    Event::SelectionRequest(asked) => asked,
+                    Event::SelectionClear(_) => break,
+                    _ => continue,
+                };
+                let list = formats.iter().map(|(target, _)| *target).chain([targets]);
+                let (kind, bits, bytes) = if asked.target == targets {
+                    let list = list.flat_map(u32::to_ne_bytes).collect();
+                    (AtomEnum::ATOM.into(), 32, list)
+                } else {
+                    let mut formats = formats.iter();
+                    let format = formats.find(|(target, _)| *target == asked.target).unwrap();
+                    let Some(content) = format.1.clone() else {
+                        continue;
+                    };
+                    content
+                };
+                let items = bytes.len() as u32 / u32::from(bits / 8);
+                let (window, property) = (asked.requestor, asked.property);
+                let replace = PropMode::REPLACE;
+                self.conn
+                    .change_property(replace, window, property, kind, bits, items, &bytes)
+                    .unwrap();
+                let answer = SelectionNotifyEvent {
+                    response_type: SELECTION_NOTIFY_EVENT,
+                    sequence: 0,
+                    time: asked.time,
+                    requestor: window,
+                    selection: asked.selection,
+                    target: asked.target,
+                    property,
+                };
+                self.conn
+                    .send_event(false, window, EventMask::NO_EVENT, answer)
+                    .unwrap();
+                self.conn.flush().unwrap();
+            }
+        });
+    }
+
+    /// What is on the clipboard in this format.
+    fn paste(&self, target: u32) -> Option<Content> {
+        let [clipboard, place] = ["CLIPBOARD", "PASTED"].map(|name| self.atom(name));
+        self.conn
+            .convert_selection(self.window, clipboard, target, place, CURRENT_TIME)
+            .unwrap();
+        self.conn.flush().unwrap();
+        loop {
+            if let Event::SelectionNotify(answer) = self.conn.wait_for_event().unwrap() {
+                if answer.property == x11rb::NONE {
+                    return None;
+                }
+                let content = self
+                    .conn
+                    .get_property(true, self.window, place, AtomEnum::ANY, 0, 1 << 20)
+                    .unwrap()
+                    .reply()
+                    .unwrap();
+                return Some((content.type_, content.format, content.value));
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs an X server"]
+fn a_page_comes_back_with_all_its_formats_after_a_paste() {
+    let (owner, reader) = (Program::start(), Program::start());
+    let [text, html, numbers, silent, targets, png] = [
+        "UTF8_STRING",
+        "text/html",
+        "_HANDOS_NUMBERS",
+        "_HANDOS_SILENT",
+        "TARGETS",
+        "image/png",
+    ]
+    .map(|name| reader.atom(name));
+    let items = [1u32, 70_000, u32::MAX];
+    let items = items.into_iter().flat_map(u32::to_ne_bytes).collect();
+    let page = [
+        (html, (html, 8, "<b>خانه</b>".into())),
+        (text, (text, 8, "خانه".into())),
+        (numbers, (AtomEnum::INTEGER.into(), 32, items)),
+    ];
+    let formats = page
+        .clone()
+        .map(|(target, content)| (target, Some(content)));
+    owner.copy(formats.into_iter().chain([(silent, None)]).collect());
+
+    let mut x = handos_platform_x11::connect(OverlayOutputs::All).unwrap();
+    let start = Instant::now();
+    x.clipboard_keep(1).unwrap();
+    assert!(matches!(reply(&mut x, 1), SystemReply::Kept));
+    assert!(start.elapsed() < Duration::from_secs(1), "a paste waits");
+    x.clipboard_set(Some(Clip::Text("pasted".into()))).unwrap();
+    pump(&mut x, Duration::from_millis(50));
+    assert_eq!(x.clipboard_fetches(), Some(0));
+    reader.paste(targets).unwrap();
+    assert_eq!(x.clipboard_fetches(), Some(0), "that is only a question");
+    assert_eq!(reader.paste(text).unwrap().2, b"pasted");
+    assert_eq!(x.clipboard_fetches(), Some(1));
+
+    x.clipboard_restore().unwrap();
+    pump(&mut x, Duration::from_millis(50));
+    for (target, content) in page {
+        assert_eq!(reader.paste(target), Some(content));
+    }
+    assert_eq!(reader.paste(png), None);
+    x.clipboard_get(2).unwrap();
+    let found = reply(&mut x, 2);
+    assert!(matches!(found, SystemReply::Clipboard(Some(Clip::Text(text))) if text == "خانه"));
+}
+
+#[test]
+#[ignore = "needs an X server"]
+fn an_empty_clipboard_is_empty_again_and_a_new_copy_is_left_alone() {
+    let mut x = handos_platform_x11::connect(OverlayOutputs::All).unwrap();
+    let reader = Program::start();
+    let text = reader.atom("UTF8_STRING");
+    x.clipboard_set(None).unwrap();
+    let paste = |x: &mut X11, token| {
+        x.clipboard_keep(token).unwrap();
+        assert!(matches!(reply(x, token), SystemReply::Kept));
+        x.clipboard_set(Some(Clip::Text("pasted".into()))).unwrap();
+        pump(x, Duration::from_millis(50));
+        assert_eq!(reader.paste(text).unwrap().2, b"pasted");
+    };
+    paste(&mut x, 1);
+    x.clipboard_restore().unwrap();
+    pump(&mut x, Duration::from_millis(50));
+    assert_eq!(reader.paste(text), None);
+
+    paste(&mut x, 2);
+    assert!(x.clipboard_fetches().is_some());
+    Program::start().copy(vec![(text, Some((text, 8, "theirs".into())))]);
+    pump(&mut x, Duration::from_millis(50));
+    assert_eq!(x.clipboard_fetches(), None);
+    x.clipboard_restore().unwrap();
+    pump(&mut x, Duration::from_millis(50));
+    assert_eq!(reader.paste(text).unwrap().2, b"theirs");
+}
+
+#[test]
+#[ignore = "needs an X server"]
+fn a_large_page_survives_a_paste() {
+    let page = "<p>خانه</p>".repeat(100_000);
+    let xclip = |args: &[&str]| {
+        let mut xclip = Command::new("xclip");
+        xclip.args(["-selection", "clipboard", "-t", "text/html"]);
+        xclip.args(args);
+        xclip
+    };
+    let mut owner = xclip(&["-quiet"])
+        .stdin(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    owner
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(page.as_bytes())
+        .unwrap();
+    let start = Instant::now();
+    while xclip(&["-o"]).output().unwrap().stdout != page.as_bytes() {
+        assert!(start.elapsed() < WAIT);
+    }
+    let mut x = handos_platform_x11::connect(OverlayOutputs::All).unwrap();
+    x.clipboard_keep(1).unwrap();
+    assert!(matches!(reply(&mut x, 1), SystemReply::Kept));
+    x.clipboard_set(Some(Clip::Text("pasted".into()))).unwrap();
+    owner.wait().unwrap();
+    x.clipboard_restore().unwrap();
+    pump(&mut x, Duration::from_millis(50));
+    let back = xclip(&["-o"]).output().unwrap();
+    assert!(back.stdout == page.as_bytes(), "{}", back.stdout.len());
+}
+
 #[test]
 #[ignore = "needs an X server"]
 fn xterm_receives_utf8_from_temporary_keycodes() {
