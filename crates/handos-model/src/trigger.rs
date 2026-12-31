@@ -175,7 +175,8 @@ pub enum Primitive {
         fingers: [bool; 5],
         others_curled: bool,
     },
-    /// Fires on three reversals of 0.4 hu or more within 0.6 s, along x (0), y (1) or either.
+    /// Fires on three turns of 0.4 hu or more within 0.6 s, along x (0), y (1) or either, and not
+    /// again before the hand has come to rest.
     Shake {
         hand: HandSel,
         axis: Option<usize>,

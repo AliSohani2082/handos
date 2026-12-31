@@ -23,6 +23,8 @@ pub struct Stage {
     next_us: u64,
     /// Scripts are meant to fail.
     pub failing: bool,
+    /// Pictures per second.
+    pub fps: u32,
 }
 
 pub fn repository(path: &str) -> PathBuf {
@@ -121,13 +123,14 @@ impl Stage {
             inline,
             next_us: 1_000_000,
             failing: false,
+            fps: FPS,
         }
     }
 
     /// Performs a choreography from `scenarios/` with its script, from asleep and as slowly as
-    /// [`Scenario::slowed`] makes it.
+    /// [`Scenario::slowed`] makes it, for a camera that takes `fps` pictures a second.
     #[track_caller]
-    pub fn scenario(name: &str, speed: f32) -> Self {
+    pub fn scenario(name: &str, (speed, fps): (f32, u32)) -> Self {
         let json = std::fs::read_to_string(repository(&format!("scenarios/{name}.json"))).unwrap();
         let scenario = Scenario::parse(&json).unwrap_or_else(|error| panic!("{name}: {error}"));
         let script = match &scenario.script {
@@ -135,6 +138,7 @@ impl Stage {
             None => handos_script::std_lib::STARTER.to_string(),
         };
         let mut stage = Self::asleep(&script, scenario.answers.clone(), Config::default());
+        stage.fps = fps;
         stage.perform(&scenario.slowed(speed));
         stage
     }
@@ -154,13 +158,13 @@ impl Stage {
     /// second and the hands.
     #[track_caller]
     pub fn retouch(&mut self, scenario: &Scenario, change: impl Fn(f32, &mut [Hand])) -> &mut Self {
-        let count = (scenario.seconds() * FPS as f32).ceil() as u32;
+        let count = (scenario.seconds() * self.fps as f32).ceil() as u32;
         for i in 0..=count {
-            let t = i as f32 / FPS as f32;
+            let t = i as f32 / self.fps as f32;
             let mut frame = scenario.frame(t, self.next_us, i);
             change(t, &mut frame.hands);
             self.inline.frame(&frame, frame.t_capture_us + LATENCY_US);
-            self.next_us = frame.t_capture_us + 1_000_000 / u64::from(FPS);
+            self.next_us = frame.t_capture_us + 1_000_000 / u64::from(self.fps);
             self.no_errors();
         }
         self

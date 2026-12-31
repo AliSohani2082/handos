@@ -360,6 +360,32 @@ fn a_shake_throws_the_note_away() {
     assert_eq!(place(&stage), None);
 }
 
+/// Some six centimetres to and fro for a second, as people do when nobody shows them how.
+#[test]
+fn a_shake_counts_once_at_every_natural_speed() {
+    for fps in [15, 24, 30] {
+        for hz in [3.0, 4.0, 5.0, 6.0_f32] {
+            let mut stage = Stage::new(
+                "handos.on(handos.gesture.motion({ kind = 'shake' }), function() print('shake') end)",
+            );
+            stage.fps = fps;
+            let turns = (0..=(2.0 * hz) as u32).map(|i| {
+                let x = if i % 2 == 0 { 0.445 } else { 0.555 };
+                format!(
+                    r#"{{"t": {}, "at": [{x}, 0.5]}}"#,
+                    1.0 + i as f32 / (2.0 * hz)
+                )
+            });
+            let turns: Vec<String> = turns.collect();
+            stage.play(&format!(
+                r#"{{"right": [{{"t": 0, "at": [0.445, 0.5]}}, {}, {{"t": 3}}]}}"#,
+                turns.join(", ")
+            ));
+            assert_eq!(stage.log(), ["shake"], "{hz} Hz at {fps} pictures a second");
+        }
+    }
+}
+
 #[test]
 fn drawing_starts_and_ends_with_a_peace_sign() {
     let mut stage = Stage::new(

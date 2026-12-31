@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-12-30T07:46:50Z'
-updated_date: '2026-12-31T05:04:15Z'
+updated_date: '2026-12-31T13:29:05Z'
 labels:
   - core
   - testing
@@ -112,6 +112,8 @@ Decisions
 - XFCE has no packages for this server's system, so it runs in a Debian container, beside labwc for the Wayland backend.
 - A take is first run without a desktop. On a desktop every click must land in the same place.
 - Without --live the tracker finds the hands beforehand. This server follows a film in time only with a small screen (--size 1024x576).
+
+The scenes also pass at 15 pictures a second, the rate of the laptop, and (tried by hand, not a test) with hands up to 0.07 picture widths beside the figure's or 25 % smaller and 30 % bigger. For that, the notes in `things` hang further apart and the bin is bigger. Two steps depend on the person's own hands meeting each other, as in `five_words`, and could not be tried that way.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

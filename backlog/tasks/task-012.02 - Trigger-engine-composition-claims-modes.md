@@ -4,7 +4,7 @@ title: 'Trigger engine: composition, claims, modes'
 status: Done
 assignee: []
 created_date: '2026-12-29T20:58:42Z'
-updated_date: '2026-12-31T05:02:59Z'
+updated_date: '2026-12-31T13:29:04Z'
 labels:
   - core
   - rust
@@ -71,6 +71,8 @@ Evidence
 Decisions
 - Pinches are measured on the landmarks before the smoothing filter, which had made them about 60 ms late and swallowed quick ones. A small gap must show in two pictures before a pinch ends, a wide one ends it at once.
 - A pinch whose finger folds within 0.5 s is cancelled: closing the hand into a fist is no click.
+
+Shakes and swipes look at the palm before the filter. At 15 pictures a second, the rate of the laptop, the filter took more than half of a quick shake away, and hardly one was recognised. However long somebody goes on shaking, it is one shake (a_shake_counts_once_at_every_natural_speed).
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

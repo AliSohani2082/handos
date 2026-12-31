@@ -8,8 +8,9 @@ use handos_host::Heard;
 use handos_model::{service::Sound, snapshot::ItemView};
 use handos_platform::{Button, fake::InputCall};
 
-/// As written, and as slowly as the recorder shows it at most.
-const SPEEDS: [f32; 2] = [1.0, 0.4];
+/// As written, and as slowly as the recorder shows it at most; with a camera at 30 pictures a second,
+/// and at the 15 that a laptop from 2018 keeps up with.
+const WAYS: [(f32, u32); 4] = [(1.0, 30), (0.4, 30), (1.0, 15), (0.4, 15)];
 
 /// The notes that were played, in order.
 fn notes(stage: &Stage) -> Vec<String> {
@@ -73,8 +74,8 @@ fn strings(stage: &Stage) -> Vec<[f32; 4]> {
 
 #[test]
 fn air_strings() {
-    for speed in SPEEDS {
-        let stage = Stage::scenario("air_strings", speed);
+    for way in WAYS {
+        let stage = Stage::scenario("air_strings", way);
         let notes = notes(&stage);
         // Each of the first two strings sounds when it is hung up and when it is flicked. In slow
         // motion a finger that bends before the flick brushes it as well.
@@ -83,8 +84,8 @@ fn air_strings() {
         let (first, second) = (count("C4"), count("E♭5"));
         assert!(first >= 2 && second >= 2, "{notes:?}");
         assert!(
-            early == 4 || (speed < 1.0 && early == first + second),
-            "{notes:?}"
+            early == 4 || (way.0 < 1.0 && early == first + second),
+            "{way:?}: {notes:?}"
         );
         // In the end every string has been flicked again.
         for note in ["C4", "E♭5", "E♭4", "F4"] {
@@ -102,7 +103,7 @@ fn air_strings() {
 
 #[test]
 fn a_string_does_not_break_when_the_camera_is_mistaken_for_a_moment() {
-    let mut stage = Stage::scenario("air_strings", 1.0);
+    let mut stage = Stage::scenario("air_strings", WAYS[0]);
     let before = notes(&stage).len();
     let fists = r#"[{"t": 0, "at": [X, 0.6], "pose": "fist"}, {"t": 1.5}]"#;
     let fists = |x| fists.replace('X', x);
@@ -134,7 +135,7 @@ fn a_string_does_not_break_when_the_camera_is_mistaken_for_a_moment() {
 
 #[test]
 fn air_strings_are_tuned_and_taken_down() {
-    let mut stage = Stage::scenario("air_strings", 1.0);
+    let mut stage = Stage::scenario("air_strings", WAYS[0]);
     let before = notes(&stage).len();
     // The left end of the first string, moved closer to the other one.
     stage.play(
@@ -167,8 +168,8 @@ fn air_strings_are_tuned_and_taken_down() {
 
 #[test]
 fn five_words() {
-    for speed in SPEEDS {
-        let mut stage = Stage::scenario("five_words", speed);
+    for way in WAYS {
+        let mut stage = Stage::scenario("five_words", way);
         // The two plucked words are where they were let go, and nothing else is left.
         let mut words: Vec<[f32; 2]> = stage.inline.host.items().map(|(_, item)| item.at).collect();
         words.sort_by(|a, b| a[1].total_cmp(&b[1]));
@@ -203,8 +204,8 @@ fn five_words() {
 
 #[test]
 fn lasso_screenshot() {
-    for speed in SPEEDS {
-        let mut stage = Stage::scenario("lasso_screenshot", speed);
+    for way in WAYS {
+        let mut stage = Stage::scenario("lasso_screenshot", way);
         assert_eq!(stage.mode(), "default", "drawing is over");
         let items: Vec<ItemView> = stage
             .inline
@@ -232,8 +233,8 @@ fn near([x, y]: [f64; 2], to: [f64; 2]) -> bool {
 
 #[test]
 fn pointer() {
-    for speed in SPEEDS {
-        let mut stage = Stage::scenario("pointer", speed);
+    for way in WAYS {
+        let mut stage = Stage::scenario("pointer", way);
         let calls = stage.inline.desktop.input.calls.iter();
         let scrolled: f64 = calls
             .filter_map(|call| match call {
@@ -268,9 +269,9 @@ fn pointer() {
 
 #[test]
 fn gestures() {
-    for speed in SPEEDS {
+    for way in WAYS {
         assert_eq!(
-            Stage::scenario("gestures", speed).log(),
+            Stage::scenario("gestures", way).log(),
             [
                 "right fist",
                 "right point",
@@ -292,8 +293,8 @@ fn gestures() {
 
 #[test]
 fn things() {
-    for speed in SPEEDS {
-        let mut stage = Stage::scenario("things", speed);
+    for way in WAYS {
+        let mut stage = Stage::scenario("things", way);
         assert_eq!(
             stage.log(),
             [
@@ -307,7 +308,7 @@ fn things() {
         assert_eq!(stage.items(), 3);
         let carried = stage.inline.host.items().any(|(_, item)| {
             let [x, y] = item.at;
-            near([x.into(), y.into()], [0.35, 0.70])
+            near([x.into(), y.into()], [0.22, 0.70])
         });
         assert!(carried, "the first note is not where it was put");
         assert!(stage.input().is_empty(), "a note was clicked through");
@@ -316,8 +317,8 @@ fn things() {
 
 #[test]
 fn leaving() {
-    for speed in SPEEDS {
-        let buttons = Stage::scenario("leaving", speed).buttons();
+    for way in WAYS {
+        let buttons = Stage::scenario("leaving", way).buttons();
         let [
             (Button::Left, true, start),
             (Button::Left, false, lost),

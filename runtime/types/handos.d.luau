@@ -630,7 +630,8 @@ export type ExtendedOptions = {
 }
 
 export type MotionOptions = {
-	-- A shake is three turns of 0.4 hu or more within 0.6 s. A swipe is 2 hu or more within 0.3 s.
+	-- A shake is three turns of 0.4 hu or more within 0.6 s, and one shake however long it goes on.
+	-- A swipe is 2 hu or more within 0.3 s.
 	kind: "shake" | "swipe",
 	-- Default `h.hand.any`.
 	hand: HandSel?,

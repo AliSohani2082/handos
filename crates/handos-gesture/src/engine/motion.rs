@@ -1,4 +1,5 @@
-//! One-shot recognisers. Palm motion uses camera coordinates. A crossing uses the line's frame.
+//! One-shot recognisers. Palm motion uses the picture as the camera saw it. A crossing uses the
+//! line's frame.
 
 use std::collections::VecDeque;
 
@@ -14,17 +15,18 @@ const SWIPE_REST_US: u64 = 200_000;
 #[derive(Default)]
 pub(super) struct Motion {
     samples: VecDeque<(u64, P2)>,
-    returning: bool,
+    /// It has fired, and that movement is not over yet.
+    spent: bool,
 }
 
 impl Motion {
     pub fn reset(&mut self) {
         self.samples.clear();
-        self.returning = false;
+        self.spent = false;
     }
 
     fn observe(&mut self, hand: &HandView, now: u64, window: u64) -> Option<(P2, f32)> {
-        let p = hand.camera_palm();
+        let p = hand.seen_palm;
         let unit = hand.camera_hu;
         if !finite(p) || !unit.is_finite() || unit <= 0.0 {
             self.reset();
@@ -43,30 +45,30 @@ impl Motion {
     }
 
     pub fn shake(&mut self, hand: &HandView, axis: Option<usize>, now: u64) -> bool {
-        let Some((p, unit)) = self.observe(hand, now, 600_000) else {
+        let Some((_, unit)) = self.observe(hand, now, 600_000) else {
             return false;
         };
-        let shook = (0..2).any(|i| {
-            axis.is_none_or(|a| a == i)
-                && reversals(self.samples.iter().map(|(_, p)| p[i]), 0.4 * unit) >= 3
-        });
-        if shook {
-            self.samples.clear();
-            self.samples.push_back((now, p));
-        }
+        let turns = (0..2)
+            .filter(|i| axis.is_none_or(|a| a == *i))
+            .map(|i| reversals(self.samples.iter().map(|(_, p)| p[i]), 0.4 * unit))
+            .max()
+            .unwrap_or(0);
+        // However long somebody goes on, it is one shake.
+        let shook = turns >= 3 && !self.spent;
+        self.spent = shook || (self.spent && turns > 0);
         shook
     }
 
     pub fn swipe(&mut self, hand: &HandView, now: u64) -> Option<Direction> {
         let (p, unit) = self.observe(hand, now, 300_000)?;
-        if self.returning {
+        if self.spent {
             // Coming back is part of the same swipe: the hand must rest before the next one. A few
             // samples after a gap in tracking do not show that it rests.
             let rested = self
                 .samples
                 .front()
                 .is_some_and(|&(t, _)| now - t >= SWIPE_REST_US);
-            self.returning = !rested
+            self.spent = !rested
                 || self
                     .samples
                     .iter()
@@ -90,7 +92,7 @@ impl Motion {
             } else {
                 continue;
             };
-            self.returning = true;
+            self.spent = true;
             return Some(direction);
         }
         None
