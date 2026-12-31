@@ -622,6 +622,7 @@ name = "handos-gesture"
 version = "0.1.0"
 dependencies = [
  "handos-hands",
+ "handos-model",
  "handos-proto",
  "proptest",
  "serde_json",

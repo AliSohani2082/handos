@@ -10,8 +10,10 @@ workspace = true
 
 [dependencies]
 handos-hands = { path = "../handos-hands" }
+handos-model = { path = "../handos-model" }
 
 [dev-dependencies]
+handos-model = { path = "../handos-model", features = ["testing"] }
 handos-proto = { path = "../handos-proto" }
 proptest.workspace = true
 serde_json.workspace = true
