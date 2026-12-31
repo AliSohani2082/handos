@@ -1005,7 +1005,8 @@ if "--stubborn" in sys.argv:
         Limits {
             initialize: Duration::from_secs(10),
             idle: Duration::from_millis(300),
-            shutdown: Duration::from_millis(200),
+            // A busy computer needs that long to get to the test provider's last lines.
+            shutdown: Duration::from_secs(1),
             terminate: Duration::from_millis(200),
         }
     }

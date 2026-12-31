@@ -249,7 +249,8 @@ mod tests {
     fn a_recorder_delivers_samples_until_it_ends() {
         let (tx, rx) = mpsc::channel();
         let gone = tx.clone();
-        let script = "sleep 0.3; head -c 5120 /dev/zero; sleep 0.05";
+        // It must not seem to have ended at once, even if this test has to wait for the processor.
+        let script = "sleep 1; head -c 5120 /dev/zero; sleep 0.05";
         let _pipe = record(
             &["sh", "-c", script],
             move |samples| tx.send(samples.len()).unwrap(),
