@@ -636,6 +636,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "handos-model"
+version = "0.1.0"
+dependencies = [
+ "handos-hands",
+ "handos-proto",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "handos-platform"
 version = "0.1.0"
 dependencies = [
