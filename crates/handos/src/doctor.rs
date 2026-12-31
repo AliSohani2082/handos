@@ -98,17 +98,69 @@ fn desktop(r: &mut Report, vulkan_driver: Option<String>) {
     } else {
         Err("WAYLAND_DISPLAY is unset".into())
     };
-    match wayland {
-        Ok(globals) => {
-            wayland_checks(r, &globals);
-            vulkan(r, vulkan_driver);
-            hyprland(r);
-        }
-        Err(error) => r.fail(
-            "wayland",
-            format!("{error}. The daemon can run with --headless"),
-        ),
+    if let Ok(globals) = &wayland
+        && global_version(globals, "zwlr_layer_shell_v1").is_some()
+        && global_version(globals, "zwlr_virtual_pointer_manager_v1").is_some_and(|v| v >= 2)
+    {
+        wayland_checks(r, globals);
+        vulkan(r, vulkan_driver);
+        hyprland(r);
+        return;
     }
+    let display = if env::var_os("DISPLAY").is_some() {
+        handos_platform_x11::probe().map_err(|err| err.to_string())
+    } else {
+        Err("DISPLAY is unset".into())
+    };
+    match display {
+        Ok(probe) => x11_checks(r, probe),
+        Err(x11) => match wayland {
+            Ok(globals) => {
+                wayland_checks(r, &globals);
+                vulkan(r, vulkan_driver);
+                hyprland(r);
+            }
+            Err(wayland) => {
+                r.fail("wayland", wayland);
+                r.fail("X11", format!("{x11}. The daemon can run with --headless"));
+            }
+        },
+    }
+}
+
+fn x11_checks(r: &mut Report, probe: handos_platform_x11::Probe) {
+    r.ok("X11", "display reachable");
+    if probe.compositor {
+        r.ok("compositing manager", "running");
+    } else {
+        r.warn(
+            "compositing manager",
+            "off. A compositor improves overlay transparency",
+        );
+    }
+    if probe.xtest {
+        r.ok("XTEST", "pointer and keyboard injection available");
+    } else {
+        r.fail("XTEST", "missing");
+    }
+    if probe.input_shape {
+        r.ok("input shape", "SHAPE 1.1 makes the overlay click-through");
+    } else {
+        r.fail(
+            "input shape",
+            "SHAPE 1.1 is required for a click-through overlay",
+        );
+    }
+    let keycodes = format!(
+        "{} free for temporary Unicode mappings",
+        probe.free_keycodes
+    );
+    if probe.free_keycodes == 0 {
+        r.warn("keycodes", keycodes);
+    } else {
+        r.ok("keycodes", keycodes);
+    }
+    r.info("vulkan", "X11 uses the software renderer");
 }
 
 fn global_version(globals: &[(String, u32)], name: &str) -> Option<u32> {

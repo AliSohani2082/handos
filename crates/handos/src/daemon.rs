@@ -739,17 +739,43 @@ pub fn run(options: Options) -> Result<()> {
                     .insert_source(source, |_, queue, daemon: &mut Daemon| {
                         match &mut daemon.desktop.inner_mut().kind {
                             Kind::Wayland(wayland) => queue.dispatch_pending(wayland.as_mut()),
-                            Kind::Headless(_) => Ok(0),
+                            Kind::Headless(_) | Kind::X11(_) => Ok(0),
                         }
                     })
                     .map_err(|e| anyhow!("watch the Wayland connection: {}", e.error))?;
                 wayland.set_waker(wake);
                 Kind::Wayland(Box::new(wayland))
             }
-            Err(error) => {
-                return Err(anyhow!(
-                    "connect to the Wayland desktop ({error}) or pass --headless"
-                ));
+            Err(wayland) => {
+                let x11 = if std::env::var_os("DISPLAY").is_some() {
+                    let outputs = match &options.settings.overlay.outputs {
+                        Outputs::All => handos_platform_x11::OverlayOutputs::All,
+                        Outputs::Named(names) => {
+                            handos_platform_x11::OverlayOutputs::Named(names.clone())
+                        }
+                    };
+                    handos_platform_x11::connect(outputs).map_err(|error| error.to_string())
+                } else {
+                    Err("DISPLAY is unset".into())
+                };
+                let x11 = x11.map_err(|x11| {
+                    anyhow!(
+                        "connect to the desktop (Wayland: {wayland}, X11: {x11}) or pass --headless"
+                    )
+                })?;
+                let fd = x11
+                    .as_fd()
+                    .try_clone_to_owned()
+                    .context("watch the X11 connection")?;
+                handle
+                    .insert_source(
+                        Generic::new(fd, Interest::READ, Trigger::Level),
+                        |_, _, _| Ok(PostAction::Continue),
+                    )
+                    .map_err(|e| anyhow!("watch the X11 connection: {}", e.error))?;
+                x11.set_waker(wake);
+                tracing::info!("connected to X11");
+                Kind::X11(Box::new(x11))
             }
         }
     };
@@ -894,14 +920,29 @@ pub fn run(options: Options) -> Result<()> {
     // A panic anywhere in the loop must not leave a button pressed: catch it, release, exit 1.
     let result = catch_unwind(AssertUnwindSafe(|| {
         while !daemon.stopping {
-            let wait = if daemon.replay.is_some() {
+            let host_wait = if daemon.replay.is_some() {
                 daemon.replay_step()
             } else {
                 let due = daemon.host.deadline();
                 due.map(|due| Duration::from_micros(due.saturating_sub(daemon.clock.now())))
             };
+            let x11_wait = match &daemon.desktop.inner().kind {
+                Kind::X11(x11) => x11
+                    .deadline()
+                    .map(|due| due.saturating_duration_since(Instant::now())),
+                _ => None,
+            };
+            let wait = host_wait.into_iter().chain(x11_wait).min();
             event_loop.dispatch(wait, &mut daemon)?;
+            if let Kind::X11(x11) = &mut daemon.desktop.inner_mut().kind {
+                x11.dispatch()?;
+            }
             daemon.finish_turn();
+            // The host can issue requests with replies and thereby pull X events off the socket.
+            if let Kind::X11(x11) = &mut daemon.desktop.inner_mut().kind {
+                x11.dispatch()?;
+            }
+            daemon.desktop.inner_mut().present()?;
         }
         Ok::<_, anyhow::Error>(())
     }));

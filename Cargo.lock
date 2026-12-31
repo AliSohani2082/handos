@@ -885,6 +885,7 @@ dependencies = [
  "handos-model",
  "handos-platform",
  "handos-platform-wayland",
+ "handos-platform-x11",
  "handos-proto",
  "handos-render",
  "handos-script",

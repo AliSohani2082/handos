@@ -8,9 +8,11 @@ use handos_platform::{
     PlatformError, Rect, System, SystemReply,
 };
 use handos_platform_wayland::Wayland;
+use handos_platform_x11::X11;
 
 pub enum Kind {
     Wayland(Box<Wayland>),
+    X11(Box<X11>),
     /// `--headless`: hands and scripts, but no screen.
     Headless(Headless),
 }
@@ -29,9 +31,20 @@ impl Backend {
         }
     }
 
+    /// Shows what was drawn in this turn, on a desktop that does not ask for it by itself.
+    pub fn present(&mut self) -> Result<(), PlatformError> {
+        if let Kind::X11(x11) = &mut self.kind {
+            let started = Instant::now();
+            x11.present()?;
+            self.drawing += started.elapsed();
+        }
+        Ok(())
+    }
+
     fn get(&self) -> &dyn Desktop {
         match &self.kind {
             Kind::Wayland(wayland) => wayland.as_ref(),
+            Kind::X11(x11) => x11.as_ref(),
             Kind::Headless(headless) => headless,
         }
     }
@@ -39,6 +52,7 @@ impl Backend {
     fn get_mut(&mut self) -> &mut dyn Desktop {
         match &mut self.kind {
             Kind::Wayland(wayland) => wayland.as_mut(),
+            Kind::X11(x11) => x11.as_mut(),
             Kind::Headless(headless) => headless,
         }
     }

@@ -16,6 +16,7 @@ handos-gesture = { path = "../handos-gesture" }
 handos-model = { path = "../handos-model" }
 handos-platform = { path = "../handos-platform" }
 handos-platform-wayland = { path = "../handos-platform-wayland" }
+handos-platform-x11.workspace = true
 handos-render = { path = "../handos-render" }
 handos-script = { path = "../handos-script" }
 handos-services = { path = "../handos-services" }
