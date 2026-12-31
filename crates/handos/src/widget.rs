@@ -140,6 +140,7 @@ mod tests {
             .map(|p| match *p {
                 Prim::Line { a, .. } => a[0],
                 Prim::Dot { at, .. } => at[0],
+                ref other => panic!("a widget drew {other:?}"),
             })
             .collect();
         (
@@ -169,7 +170,7 @@ mod tests {
             .iter()
             .filter_map(|p| match *p {
                 Prim::Dot { at, .. } => Some(at),
-                Prim::Line { .. } => None,
+                _ => None,
             })
             .collect();
         // The last 21 dots are the joints, in landmark order: the middle tip above the wrist.
@@ -190,7 +191,7 @@ mod tests {
             .iter()
             .filter_map(|p| match *p {
                 Prim::Dot { at, .. } => Some(at),
-                Prim::Line { .. } => None,
+                _ => None,
             })
             .collect();
         dots[dots.len() - 21..].to_vec()

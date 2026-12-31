@@ -1,5 +1,4 @@
-//! The wgpu backend: every primitive is one instanced quad shaded by its distance to a segment,
-//! so a frame is one draw call (ported from the M0 overlay spike, see `docs/m0-spike-results.md`).
+//! Transparent Vulkan surface for the Wayland overlay. Drawing also works without a window.
 #![allow(
     unsafe_code,
     reason = "wgpu surface from raw Wayland display and surface handles"
@@ -11,40 +10,11 @@ use raw_window_handle::{
     RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle,
 };
 
-use crate::{DisplayList, Prim};
+use crate::DisplayList;
 
-/// Room for hands plus the stroke-font guidance of the calibration screens (a long sentence is
-/// a few hundred segments). 4096 instances are about 200 KB of GPU buffer. Longer lists are cut.
-pub const MAX_INST: usize = 4096;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Inst {
-    pub a: [f32; 2],
-    pub b: [f32; 2],
-    pub radius: f32,
-    pub color: [f32; 4],
-}
-
-/// The GPU instances for `list`, in surface pixels (`scale` × logical), in list order.
-pub fn instances(list: &DisplayList, scale: f32, out: &mut Vec<Inst>) {
-    out.clear();
-    let px = |p: [f32; 2]| [p[0] * scale, p[1] * scale];
-    out.extend(list.0.iter().take(MAX_INST).map(|prim| match *prim {
-        Prim::Line { a, b, width, rgba } => Inst {
-            a: px(a),
-            b: px(b),
-            radius: width * scale / 2.0,
-            color: rgba,
-        },
-        Prim::Dot { at, radius, rgba } => Inst {
-            a: px(at),
-            b: px(at),
-            radius: radius * scale,
-            color: rgba,
-        },
-    }));
-}
+#[path = "renderer.rs"]
+mod renderer;
+use renderer::Renderer;
 
 /// What happened to a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,15 +40,9 @@ pub enum RenderError {
 pub struct Gpu {
     // Field order is drop order: the surface goes before the device that owns it.
     surface: wgpu::Surface<'static>,
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    renderer: Renderer,
     config: wgpu::SurfaceConfiguration,
-    pipeline: wgpu::RenderPipeline,
-    globals: wgpu::Buffer,
-    bind: wgpu::BindGroup,
-    insts: wgpu::Buffer,
     scale: f32,
-    scratch: Vec<Inst>,
     adapter: String,
 }
 
@@ -174,91 +138,21 @@ impl Gpu {
             present_mode,
             desired_maximum_frame_latency: 1,
             alpha_mode,
-            view_formats: vec![],
+            // Render through a plain UNORM view even when only sRGB surfaces are available.
+            // That keeps both blending and the compositor's premultiplication in sRGB bytes.
+            view_formats: if format.is_srgb() {
+                vec![format.remove_srgb_suffix()]
+            } else {
+                vec![]
+            },
         };
 
-        let shader = device.create_shader_module(wgpu::include_wgsl!("skeleton.wgsl"));
-        let globals = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("globals"),
-            size: 16,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let bind_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: None,
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }],
-        });
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &bind_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: globals.as_entire_binding(),
-            }],
-        });
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: None,
-            bind_group_layouts: &[Some(&bind_layout)],
-            ..Default::default()
-        });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("skeleton"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: size_of::<Inst>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Float32x4],
-                })],
-            },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
-        let insts = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("instances"),
-            size: (MAX_INST * size_of::<Inst>()) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let renderer = Renderer::new(device, queue, format);
         Ok(Self {
             surface: wsurface,
-            device,
-            queue,
+            renderer,
             config,
-            pipeline,
-            globals,
-            bind,
-            insts,
             scale: 1.0,
-            scratch: Vec::with_capacity(MAX_INST),
             adapter: format!("{} ({:?})", info.name, info.backend),
         })
     }
@@ -272,15 +166,7 @@ impl Gpu {
         self.config.width = width_px.max(1);
         self.config.height = height_px.max(1);
         self.scale = scale.max(1.0);
-        self.surface.configure(&self.device, &self.config);
-        let size = [
-            self.config.width as f32,
-            self.config.height as f32,
-            0.0,
-            0.0,
-        ];
-        self.queue
-            .write_buffer(&self.globals, 0, bytemuck::cast_slice(&size));
+        self.surface.configure(&self.renderer.device, &self.config);
     }
 
     /// Records, submits and presents one frame (an empty list clears the surface).
@@ -289,97 +175,15 @@ impl Gpu {
             wgpu::CurrentSurfaceTexture::Success(t)
             | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             wgpu::CurrentSurfaceTexture::Outdated => {
-                self.surface.configure(&self.device, &self.config);
+                self.surface.configure(&self.renderer.device, &self.config);
                 return Presented::Skipped;
             }
             // A lost surface cannot be revived by reconfiguring it; the owner recreates `Gpu`.
             wgpu::CurrentSurfaceTexture::Lost => return Presented::Lost,
             _ => return Presented::Skipped,
         };
-        instances(list, self.scale, &mut self.scratch);
-        if !self.scratch.is_empty() {
-            self.queue
-                .write_buffer(&self.insts, 0, bytemuck::cast_slice(&self.scratch));
-        }
-        let view = frame.texture.create_view(&Default::default());
-        let mut enc = self.device.create_command_encoder(&Default::default());
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: None,
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            if !self.scratch.is_empty() {
-                pass.set_pipeline(&self.pipeline);
-                pass.set_bind_group(0, &self.bind, &[]);
-                pass.set_vertex_buffer(0, self.insts.slice(..));
-                pass.draw(0..4, 0..self.scratch.len() as u32);
-            }
-        }
-        self.queue.submit([enc.finish()]);
-        self.queue.present(frame);
+        self.renderer.render(&frame.texture, list, self.scale);
+        self.renderer.queue.present(frame);
         Presented::Done
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Style, skeleton, skeleton::CONNECTIONS};
-
-    fn hands(n: usize, at: impl Fn(usize) -> [f32; 2]) -> DisplayList {
-        let points: [[f32; 2]; 21] = std::array::from_fn(at);
-        (0..n)
-            .flat_map(|_| skeleton(&points, Style::default()))
-            .collect()
-    }
-
-    #[test]
-    fn instances_cover_every_bone_then_every_joint() {
-        let list = hands(2, |i| [i as f32 * 25.0, 125.0]);
-        let mut out = Vec::new();
-        instances(&list, 2.0, &mut out);
-        assert_eq!(out.len(), 2 * (CONNECTIONS.len() + 21));
-        let style = Style::default();
-        for hand in out.chunks(CONNECTIONS.len() + 21) {
-            let (lines, joints) = hand.split_at(CONNECTIONS.len());
-            assert!(
-                lines
-                    .iter()
-                    .all(|i| i.radius == style.line_width && i.color == style.line_rgba)
-            );
-            assert!(joints.iter().all(|i| i.a == i.b
-                && i.radius == style.joint_radius * 2.0
-                && i.color == style.joint_rgba));
-        }
-        assert_eq!(out[0].a, [0.0, 250.0]);
-        assert_eq!(out[0].b, [50.0, 250.0]);
-    }
-
-    #[test]
-    fn instances_are_capped_at_the_buffer_size() {
-        let dot = Prim::Dot {
-            at: [5.0, 5.0],
-            radius: 1.0,
-            rgba: [1.0; 4],
-        };
-        let list = DisplayList(vec![dot; MAX_INST + 1]);
-        let mut out = Vec::new();
-        instances(&list, 1.0, &mut out);
-        assert_eq!(out.len(), MAX_INST);
-    }
-
-    #[test]
-    fn shader_has_both_entry_points() {
-        let src = include_str!("skeleton.wgsl");
-        assert!(src.contains("fn vs") && src.contains("fn fs"));
     }
 }

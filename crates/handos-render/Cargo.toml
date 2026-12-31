@@ -10,12 +10,20 @@ workspace = true
 
 [features]
 default = ["gpu"]
+# Shaping and rasterising text, and the CPU backend.
+text = ["dep:cosmic-text", "dep:bytemuck", "dep:tracing"]
 # The wgpu backend. `handos-platform` turns it off so the trait crate never builds the GPU stack.
-gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck", "dep:raw-window-handle", "dep:thiserror"]
+gpu = ["text", "dep:wgpu", "dep:pollster", "dep:raw-window-handle", "dep:thiserror"]
 
 [dependencies]
+handos-model = { path = "../handos-model" }
+cosmic-text = { workspace = true, optional = true }
 wgpu = { workspace = true, optional = true }
 pollster = { workspace = true, optional = true }
 bytemuck = { workspace = true, optional = true }
 raw-window-handle = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+
+[dev-dependencies]
+image.workspace = true
