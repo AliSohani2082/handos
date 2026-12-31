@@ -360,9 +360,25 @@ impl Selection {
         }
     }
 
-    fn owner(&self) -> Result<Window, PlatformError> {
-        let owner = self.conn.get_selection_owner(self.atoms.CLIPBOARD);
+    fn owner_of(&self, selection: Atom) -> Result<Window, PlatformError> {
+        let owner = self.conn.get_selection_owner(selection);
         Ok(owner.map_err(error)?.reply().map_err(error)?.owner)
+    }
+
+    fn owner(&self) -> Result<Window, PlatformError> {
+        self.owner_of(self.atoms.CLIPBOARD)
+    }
+
+    /// Whether what handOs has copied is still there. The desktop's clipboard manager may have
+    /// taken it over: XFCE's does that with every picture.
+    fn holds(&self) -> Result<bool, PlatformError> {
+        let owner = self.owner()?;
+        if owner == self.owner || owner == NONE {
+            return Ok(owner == self.owner);
+        }
+        let manager = self.owner_of(self.atoms.CLIPBOARD_MANAGER)?;
+        let program = |window| window & !self.conn.setup().resource_id_mask;
+        Ok(program(owner) == program(manager))
     }
 
     fn set(&mut self, offer: Option<Offer>) -> Result<(), PlatformError> {
@@ -405,7 +421,7 @@ impl Selection {
             return Ok(());
         };
         // Otherwise another program has copied something since.
-        if self.owner()? == self.owner {
+        if self.holds()? {
             self.set(kept)?;
         }
         Ok(())
@@ -497,7 +513,7 @@ impl Selection {
         match event {
             Event::SelectionClear(event) if event.selection == self.atoms.CLIPBOARD => {
                 // A new Set might already have reacquired ownership after this event was queued.
-                if self.owner()? != self.owner {
+                if !self.holds()? {
                     self.offered = None;
                     self.kept = None;
                     self.seen.replaced.store(true, Ordering::Relaxed);

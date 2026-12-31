@@ -560,16 +560,13 @@ fn xclip_transfers_text_and_large_png_in_both_directions() {
         .reply()
         .unwrap()
         .atom;
-    let wait_for_owner = || {
+    let owner_now = || {
+        let owner = conn.get_selection_owner(clipboard).unwrap();
+        owner.reply().unwrap().owner
+    };
+    let wait_for_owner_after = |before| {
         let deadline = Instant::now() + WAIT;
-        while conn
-            .get_selection_owner(clipboard)
-            .unwrap()
-            .reply()
-            .unwrap()
-            .owner
-            == x11rb::NONE
-        {
+        while [x11rb::NONE, before].contains(&owner_now()) {
             assert!(
                 Instant::now() < deadline,
                 "CLIPBOARD ownership was not established"
@@ -607,6 +604,7 @@ fn xclip_transfers_text_and_large_png_in_both_directions() {
                 assert!(source.len() > 3 * 1024 * 1024);
             }
         }
+        let before = owner_now();
         let mut owner = Command::new("xclip")
             .args(["-quiet", "-selection", "clipboard", "-t", target])
             .stdin(Stdio::piped())
@@ -614,7 +612,7 @@ fn xclip_transfers_text_and_large_png_in_both_directions() {
             .spawn()
             .unwrap();
         owner.stdin.take().unwrap().write_all(&source).unwrap();
-        wait_for_owner();
+        wait_for_owner_after(before);
         x.clipboard_get(token).unwrap();
         let incoming = reply(&mut x, token);
         let _ = owner.kill();
@@ -628,8 +626,9 @@ fn xclip_transfers_text_and_large_png_in_both_directions() {
             }
             _ => panic!("unexpected clipboard reply"),
         }
+        let before = owner_now();
         x.clipboard_set(Some(clip.clone())).unwrap();
-        wait_for_owner();
+        wait_for_owner_after(before);
         let out = Command::new("xclip")
             .args(["-o", "-selection", "clipboard", "-t", target])
             .output()
@@ -775,14 +774,19 @@ impl Program {
         atom.reply().unwrap().atom
     }
 
+    fn claim(&self, selection: &str) {
+        let selection = self.atom(selection);
+        let claim = self
+            .conn
+            .set_selection_owner(self.window, selection, CURRENT_TIME);
+        claim.unwrap().check().unwrap();
+    }
+
     /// Copies something in these formats and hands them out until somebody else copies. It
     /// never answers for the one without a content.
     fn copy(self, formats: Vec<(u32, Option<Content>)>) {
-        let [clipboard, targets] = ["CLIPBOARD", "TARGETS"].map(|name| self.atom(name));
-        let claim = self
-            .conn
-            .set_selection_owner(self.window, clipboard, CURRENT_TIME);
-        claim.unwrap().check().unwrap();
+        let targets = self.atom("TARGETS");
+        self.claim("CLIPBOARD");
         std::thread::spawn(move || {
             while let Ok(event) = self.conn.wait_for_event() {
                 let asked = match event {
@@ -925,6 +929,27 @@ fn an_empty_clipboard_is_empty_again_and_a_new_copy_is_left_alone() {
     x.clipboard_restore().unwrap();
     pump(&mut x, Duration::from_millis(50));
     assert_eq!(reader.paste(text).unwrap().2, b"theirs");
+}
+
+#[test]
+#[ignore = "needs an X server"]
+fn a_clipboard_manager_that_takes_the_paste_over_does_not_keep_the_old_content_away() {
+    let mut x = handos_platform_x11::connect(OverlayOutputs::All).unwrap();
+    let (reader, manager) = (Program::start(), Program::start());
+    let text = reader.atom("UTF8_STRING");
+    let content = |content: &str| vec![(text, Some((text, 8, content.into())))];
+    manager.claim("CLIPBOARD_MANAGER");
+    Program::start().copy(content("mine"));
+    x.clipboard_keep(1).unwrap();
+    assert!(matches!(reply(&mut x, 1), SystemReply::Kept));
+    x.clipboard_set(Some(Clip::Text("pasted".into()))).unwrap();
+    pump(&mut x, Duration::from_millis(50));
+    manager.copy(content("pasted"));
+    pump(&mut x, Duration::from_millis(50));
+    assert!(x.clipboard_fetches().is_some());
+    x.clipboard_restore().unwrap();
+    pump(&mut x, Duration::from_millis(50));
+    assert_eq!(reader.paste(text).unwrap().2, b"mine");
 }
 
 #[test]
