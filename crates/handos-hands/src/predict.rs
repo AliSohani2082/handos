@@ -28,6 +28,7 @@ mod tests {
             t_capture_us: 100_000,
             image: [[0.0; 3]; 21],
             world: None,
+            raw: ([[0.0; 3]; 21], None),
             velocity: [[1.0, -1.0]; 21],
             aspect: 4.0 / 3.0,
         };

@@ -2,7 +2,7 @@ use crate::{HandState, Landmarks, Role};
 
 const PALM: [usize; 5] = [0, 5, 9, 13, 17];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Finger {
     Thumb,
     Index,
@@ -12,7 +12,7 @@ pub enum Finger {
 }
 
 impl Finger {
-    const ALL: [Self; 5] = [
+    pub const ALL: [Self; 5] = [
         Self::Thumb,
         Self::Index,
         Self::Middle,
@@ -20,16 +20,81 @@ impl Finger {
         Self::Pinky,
     ];
 
-    fn tip(self) -> usize {
+    /// The landmark number of the fingertip.
+    pub const fn tip(self) -> usize {
         4 + self as usize * 4
+    }
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Thumb => "thumb",
+            Self::Index => "index",
+            Self::Middle => "middle",
+            Self::Ring => "ring",
+            Self::Pinky => "pinky",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|finger| finger.name() == name)
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A hand shape told apart by which fingers are straight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pose {
     Open,
     Fist,
+    Point,
+    Peace,
+    ThumbUp,
     Other,
+}
+
+impl Pose {
+    pub const NAMED: [Self; 5] = [
+        Self::Open,
+        Self::Point,
+        Self::Peace,
+        Self::ThumbUp,
+        Self::Fist,
+    ];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Fist => "fist",
+            Self::Point => "point",
+            Self::Peace => "peace",
+            Self::ThumbUp => "thumb_up",
+            Self::Other => "other",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::NAMED.into_iter().find(|pose| pose.name() == name)
+    }
+
+    /// How well the fingers fit the pose, 0..=1: the smallest margin by which its rule holds.
+    /// `extension` is 0 for a curled finger and 1 for a straight one, thumb first; `thumb_out` is
+    /// [`thumb_out`].
+    pub fn score(self, extension: &[f32; 5], thumb_out: f32) -> f32 {
+        let [thumb, index, middle, ring, pinky] = *extension;
+        let curled = |fingers: &[f32]| fingers.iter().map(|e| 1.0 - e).fold(1.0, f32::min);
+        // In a fist the thumb's own joints are nearly straight, too.
+        let thumb_up = thumb.min(thumb_out);
+        match self {
+            Self::Open => extension.iter().copied().fold(1.0, f32::min),
+            Self::Fist => (1.0 - thumb_up).min(curled(&[index, middle, ring, pinky])),
+            Self::Point => index.min(curled(&[middle, ring, pinky])),
+            Self::Peace => index.min(middle).min(curled(&[ring, pinky])),
+            Self::ThumbUp => thumb_up.min(curled(&[index, middle, ring, pinky])),
+            Self::Other => {
+                let named = Self::NAMED.map(|pose| pose.score(extension, thumb_out));
+                1.0 - named.into_iter().fold(0.0, f32::max)
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -141,16 +206,16 @@ pub fn pinch_distance(hand: &HandState, finger: Finger, space: PinchSpace) -> Op
     let tip = finger.tip();
     match space {
         PinchSpace::Local => {
-            let l = crate::local::local(&hand.image, hand.aspect, hand.role)?;
+            let l = crate::local::local(&hand.raw.0, hand.aspect, hand.role)?;
             Some(crate::local::distance(&l, 4, tip))
         }
         PinchSpace::World => {
-            let world = hand.world.as_ref()?;
+            let world = hand.raw.1.as_ref()?;
             let unit = hu_world(world);
             (unit > 1e-6).then(|| length(difference(world[4], world[tip])) / unit)
         }
         PinchSpace::Image => {
-            let p = &hand.image;
+            let p = &hand.raw.0;
             let unit = hu_screen(p);
             (unit > 1e-6).then(|| (p[4][0] - p[tip][0]).hypot(p[4][1] - p[tip][1]) / unit)
         }
@@ -170,39 +235,98 @@ pub fn pinch(hand: &HandState, finger: Finger) -> Option<Pinch> {
     pinch_with(hand, finger, &PinchModel::DEFAULT)
 }
 
-pub fn extension(points: &Landmarks, finger: Finger) -> Option<f32> {
-    let joint = finger.tip() - 2;
-    let a = difference(points[joint - 1], points[joint]);
-    let b = difference(points[joint + 1], points[joint]);
+/// The angle at joint `i` in degrees: 180 between two bones in line.
+fn angle(points: &Landmarks, i: usize) -> Option<f32> {
+    let a = difference(points[i - 1], points[i]);
+    let b = difference(points[i + 1], points[i]);
     let scale = length(a) * length(b);
-    if scale <= 1e-9 {
-        return None;
-    }
     let dot = a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
-    let angle = (dot / scale).clamp(-1.0, 1.0).acos().to_degrees();
-    Some(((angle - 90.0) / 70.0).clamp(0.0, 1.0))
+    (scale > 1e-9).then(|| (dot / scale).clamp(-1.0, 1.0).acos().to_degrees())
+}
+
+/// How straight a finger is, from 0 curled up to 1.
+///
+/// Its middle joint alone hardly tells: in the recordings it is seen at 84° to 132° in a curled
+/// finger, but at 141° in many a straight one. The way from its knuckle to its tip is 0.3 to 0.73 of
+/// the finger's length in the first and 0.9 or more in the second. The thumb lies across the palm
+/// when it is bent, and what tells there is the joint in the middle.
+pub fn extension(points: &Landmarks, finger: Finger) -> Option<f32> {
+    let tip = finger.tip();
+    let part = |value: f32, from: f32, to: f32| ((value - from) / (to - from)).clamp(0.0, 1.0);
+    if finger == Finger::Thumb {
+        return angle(points, tip - 2).map(|angle| part(angle, 90.0, 160.0));
+    }
+    let way = |from: usize, to: usize| length(difference(points[to], points[from]));
+    let long: f32 = (tip - 3..tip).map(|i| way(i, i + 1)).sum();
+    (long > 1e-9).then(|| part(way(tip - 3, tip) / long, 0.65, 0.95))
+}
+
+/// The five fingers' extensions from the world landmarks, thumb first.
+pub fn extensions(hand: &HandState) -> Option<[f32; 5]> {
+    let world = hand.world.as_ref()?;
+    let mut out = [0.0; 5];
+    for (slot, finger) in out.iter_mut().zip(Finger::ALL) {
+        *slot = extension(world, finger)?;
+    }
+    Some(out)
+}
+
+/// Whether the finger is curled up together with one beside it, as in a fist. When a hand closes, or
+/// points, the thumb comes to lie on a finger with the two tips as close as in a pinch, which it is
+/// not. In 1,261 recorded frames of pinches the finger never reached less than 0.86 of its length,
+/// an extension of 0.7.
+pub fn folded(hand: &HandState, finger: Finger) -> bool {
+    let Some(world) = hand.world.as_ref() else {
+        return false;
+    };
+    let curled = |i: usize| extension(world, Finger::ALL[i]).is_some_and(|e| e <= 0.3);
+    let i = finger as usize;
+    finger != Finger::Thumb
+        && curled(i)
+        && (1..5_usize).any(|beside| beside.abs_diff(i) == 1 && curled(beside))
+}
+
+/// 0 with the tip of the thumb on the index or middle finger, as in a fist, and 1 where it stands
+/// clear of them. 0 without world landmarks.
+pub fn thumb_out(hand: &HandState) -> f32 {
+    let Some(world) = hand.world.as_ref() else {
+        return 0.0;
+    };
+    let gap = [5, 6, 7, 9, 10, 11]
+        .into_iter()
+        .map(|i| to_bone(world[4], world[i], world[i + 1]))
+        .fold(f32::INFINITY, f32::min);
+    // Measured: 0.05 in a fist, 0.9 with the thumb up.
+    ((gap / hu_world(world).max(1e-6) - 0.3) / 0.4).clamp(0.0, 1.0)
+}
+
+/// The distance from `p` to the line between `a` and `b`.
+fn to_bone(p: [f32; 3], a: [f32; 3], b: [f32; 3]) -> f32 {
+    let (bone, from) = (difference(b, a), difference(p, a));
+    let dot = |u: [f32; 3], v: [f32; 3]| u.iter().zip(v).map(|(u, v)| u * v).sum::<f32>();
+    let along = (dot(from, bone) / dot(bone, bone).max(1e-12)).clamp(0.0, 1.0);
+    length(difference(from, bone.map(|x| x * along)))
 }
 
 pub fn pose_score(hand: &HandState, pose: Pose) -> Option<f32> {
-    let world = hand.world.as_ref()?;
-    match pose {
-        Pose::Open => Finger::ALL.iter().try_fold(1.0_f32, |score, &finger| {
-            Some(score.min(extension(world, finger)?))
-        }),
-        Pose::Fist => Finger::ALL[1..].iter().try_fold(1.0_f32, |score, &finger| {
-            Some(score.min(1.0 - extension(world, finger)?))
-        }),
-        Pose::Other => Some(1.0 - pose_score(hand, Pose::Open)?.max(pose_score(hand, Pose::Fist)?)),
-    }
+    Some(pose.score(&extensions(hand)?, thumb_out(hand)))
+}
+
+/// The pose the fingers make, with its score; `Other` when no rule holds well enough. For the
+/// arguments see [`Pose::score`].
+pub fn pose_of(extension: &[f32; 5], thumb_out: f32) -> (Pose, f32) {
+    let score = |pose: Pose| (pose, pose.score(extension, thumb_out));
+    let named = Pose::NAMED.into_iter().map(score);
+    named
+        .into_iter()
+        .find(|(_, score)| *score >= 0.7)
+        .unwrap_or_else(|| score(Pose::Other))
 }
 
 pub fn pose(hand: &HandState) -> Pose {
-    for pose in [Pose::Open, Pose::Fist] {
-        if pose_score(hand, pose).is_some_and(|score| score >= 0.7) {
-            return pose;
-        }
-    }
-    Pose::Other
+    extensions(hand).map_or(Pose::Other, |extension| {
+        pose_of(&extension, thumb_out(hand)).0
+    })
 }
 
 #[cfg(test)]
@@ -227,6 +351,23 @@ mod tests {
         assert!((model.strength(0.55) - 0.5).abs() < 1e-6);
         assert_eq!(model.strength(2.0), 0.0);
         assert_eq!(model.strength(0.0), 1.0);
+    }
+
+    #[test]
+    fn poses_are_told_apart_by_their_straight_fingers() {
+        let label = |extension| pose_of(&extension, 1.0).0;
+        assert_eq!(label([1.0; 5]), Pose::Open);
+        assert_eq!(pose_of(&[1.0; 5], 0.0).0, Pose::Open);
+        assert_eq!(label([0.2, 0.0, 0.0, 0.0, 0.0]), Pose::Fist);
+        assert_eq!(pose_of(&[0.8, 0.0, 0.0, 0.0, 0.0], 0.1).0, Pose::Fist);
+        assert_eq!(label([1.0, 0.0, 0.0, 0.0, 0.0]), Pose::ThumbUp);
+        assert_eq!(label([0.3, 1.0, 0.1, 0.0, 0.0]), Pose::Point);
+        assert_eq!(label([0.3, 1.0, 0.9, 0.0, 0.1]), Pose::Peace);
+        assert_eq!(label([0.5; 5]), Pose::Other);
+        assert_eq!(Pose::parse("thumb_up"), Some(Pose::ThumbUp));
+        assert_eq!(Pose::parse("other"), None);
+        // The score is the weakest finger's margin.
+        assert!((Pose::Point.score(&[0.0, 0.9, 0.2, 0.0, 0.0], 0.0) - 0.8).abs() < 1e-6);
     }
 
     #[test]

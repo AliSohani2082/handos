@@ -998,6 +998,7 @@ mod tests {
             quality: Quality::Tracked,
             image: hand_image,
             world: None,
+            raw: (hand_image, None),
             velocity: [[0.0; 2]; 21],
             t_capture_us: 0,
             aspect: 4.0 / 3.0,

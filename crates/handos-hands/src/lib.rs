@@ -1,4 +1,5 @@
 //! Stable hand roles and conditioned landmarks. Both capture and wall clocks are supplied by the caller.
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod features;
 pub mod identity;
@@ -7,6 +8,7 @@ pub mod one_euro;
 pub mod outlier;
 pub mod predict;
 pub mod quality;
+pub mod synth;
 
 use handos_proto::{Hand, HandFrame};
 pub use identity::Role;
@@ -30,6 +32,9 @@ pub struct HandState {
     pub image: Landmarks,
     /// Filtered world points stay in the original camera coordinates.
     pub world: Option<Landmarks>,
+    /// Both before the filter. It holds a resting hand still, and so it is late when only the
+    /// fingers of that hand move: a quick pinch would be over before it is seen.
+    pub raw: (Landmarks, Option<Landmarks>),
     pub velocity: [[f32; 2]; 21],
     pub t_capture_us: u64,
     /// Camera width over height: what `image` x and y units compare as (`local` needs it).
@@ -72,6 +77,7 @@ impl Slot {
                 quality: Quality::Lost,
                 image: [[0.0; 3]; 21],
                 world: None,
+                raw: ([[0.0; 3]; 21], None),
                 velocity: [[0.0; 2]; 21],
                 t_capture_us: 0,
                 aspect,
@@ -89,6 +95,7 @@ impl Slot {
         let accepted = sample.filter(|hand| self.outlier.accept(&hand.landmarks));
         if let Some(sample) = accepted {
             let image = sample.landmarks.map(|[x, y, z]| [1.0 - x, y, z]);
+            self.hand.raw = (image, sample.world);
             let raw = std::array::from_fn(|j| image[j / 3][j % 3]);
             let image = self.image.update(raw, capture_us);
             self.hand.image =

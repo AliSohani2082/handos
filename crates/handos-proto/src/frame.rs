@@ -5,7 +5,7 @@ const HEADER: usize = 25;
 const HAND: usize = 268;
 const WORLD: usize = 252;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Handedness {
     Left = 0,
     Right = 1,
@@ -21,7 +21,7 @@ pub struct Hand {
     pub world: Option<[[f32; 3]; COUNT]>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct HandFrame {
     pub flags: u8,
     pub seq: u32,

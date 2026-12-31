@@ -1,0 +1,22 @@
+[package]
+name = "handos-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Synthetic hands and worlds for the tests of the crates built on this one.
+testing = []
+
+[dependencies]
+handos-hands = { path = "../handos-hands" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+handos-proto = { path = "../handos-proto" }
