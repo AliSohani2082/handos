@@ -16,6 +16,15 @@
 	white-space: nowrap;
 }
 
+/* A key of the keyboard. */
+.sl-markdown-content kbd {
+	padding: 0.1rem 0.4rem;
+	border: 1px solid var(--sl-color-gray-5);
+	border-bottom-width: 2px;
+	border-radius: 0.3rem;
+	font-size: var(--sl-text-sm);
+}
+
 .film {
 	display: block;
 	width: 100%;

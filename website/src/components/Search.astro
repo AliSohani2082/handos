@@ -1,0 +1,115 @@
+---
+// Starlight's search dialog (Pagefind: open source, and it runs in the reader's browser), with `/` to
+// open it, the arrow keys to go through what it finds, and the sections as a row of filters.
+import Default from '@astrojs/starlight/components/Search.astro';
+---
+
+<Default {...Astro.props} />
+
+<script>
+	const search = document.querySelector<HTMLElement>('site-search')!;
+	const dialog = search.querySelector('dialog')!;
+
+	window.addEventListener('keydown', (event) => {
+		const { key, target } = event;
+		if (key !== '/' || event.ctrlKey || event.metaKey || event.altKey || dialog.open) return;
+		if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, select, textarea'))) return;
+		event.preventDefault();
+		search.querySelector<HTMLButtonElement>('[data-open-modal]')!.click();
+	});
+
+	dialog.addEventListener('keydown', (event) => {
+		const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+		const input = dialog.querySelector<HTMLInputElement>('.pagefind-ui__search-input');
+		// In the filters, the arrow keys keep their usual meaning.
+		if (!step || !input || (event.target as Element).closest('.pagefind-ui__filter-panel')) return;
+		const stops = [input, ...dialog.querySelectorAll<HTMLElement>('.pagefind-ui__result-link')];
+		const next = stops[stops.indexOf(document.activeElement as HTMLElement) + step];
+		event.preventDefault();
+		next?.focus();
+		next?.scrollIntoView({ block: 'nearest' });
+	});
+
+	// Pagefind looks for pages that are in all chosen sections, and a page is in one. So one at a time.
+	dialog.addEventListener('change', ({ target }) => {
+		if (!(target instanceof HTMLInputElement) || !target.checked) return;
+		for (const other of dialog.querySelectorAll<HTMLInputElement>('.pagefind-ui__filter-checkbox:checked')) {
+			if (other !== target) other.click();
+		}
+	});
+
+	// It also folds the filters up, without an option to change that. And it counts the pages that would
+	// be left of the chosen section, which is 0 for all others, so the filters show only their names.
+	new MutationObserver(() => {
+		for (const input of dialog.querySelectorAll<HTMLInputElement>('.pagefind-ui__filter-checkbox')) {
+			input.nextElementSibling!.setAttribute('data-name', input.value);
+			input.setAttribute('aria-label', input.value);
+		}
+		const filters = dialog.querySelector<HTMLDetailsElement>('.pagefind-ui__filter-block:not([open])');
+		if (filters) filters.open = true;
+	}).observe(dialog, { childList: true, subtree: true });
+</script>
+
+<style is:global>
+	#starlight__search .pagefind-ui__drawer {
+		flex-direction: column;
+		gap: 1rem;
+	}
+	#starlight__search .pagefind-ui__filter-panel {
+		flex: none;
+		width: 100%;
+		min-width: 0;
+		margin: 1rem 0 0;
+	}
+	#starlight__search .pagefind-ui__results-area {
+		margin-top: 0;
+	}
+	#starlight__search .pagefind-ui__filter-block {
+		padding: 0;
+		border: 0;
+	}
+	#starlight__search .pagefind-ui__filter-name {
+		display: none;
+	}
+	#starlight__search .pagefind-ui__filter-group {
+		flex-flow: row wrap;
+		gap: 0.4rem;
+		padding: 0;
+	}
+	#starlight__search .pagefind-ui__filter-value {
+		margin: 0;
+	}
+	#starlight__search .pagefind-ui__filter-value::before {
+		content: none;
+	}
+	#starlight__search .pagefind-ui__filter-checkbox {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		opacity: 0;
+	}
+	#starlight__search .pagefind-ui__filter-label {
+		padding: 0.15rem 0.7rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 1rem;
+		background: var(--sl-color-black);
+		font-size: 0;
+		color: var(--sl-color-gray-2);
+	}
+	#starlight__search .pagefind-ui__filter-label::before {
+		content: attr(data-name);
+		font-size: var(--sl-text-xs);
+	}
+	#starlight__search .pagefind-ui__filter-label:hover {
+		border-color: var(--sl-color-gray-3);
+	}
+	#starlight__search .pagefind-ui__filter-checkbox:checked + .pagefind-ui__filter-label {
+		border-color: var(--sl-color-text-accent);
+		background: var(--sl-color-text-accent);
+		color: var(--sl-color-text-invert);
+	}
+	#starlight__search .pagefind-ui__filter-checkbox:focus-visible + .pagefind-ui__filter-label {
+		outline: 2px solid var(--sl-color-text-accent);
+		outline-offset: 2px;
+	}
+</style>

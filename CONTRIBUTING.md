@@ -92,5 +92,9 @@ npm run build            # also finds broken links
 Beside every script in the pages a film shows what it does. The site does not build
 when a script and its film differ, so commit the new film with the script.
 
+Search works in the built site and not in `npm run dev`; `npx astro preview` shows it.
+Build with `SITE_URL=https://…` for a public address: it adds the sitemap and
+canonical links.
+
 Every change arrives by pull request. Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org/).

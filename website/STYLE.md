@@ -37,6 +37,13 @@ written Luau. Contributors have `README.md` and `CONTRIBUTING.md`.
 - `.md` unless the page uses a component; then `.mdx` with
   `import { Steps, Tabs, TabItem, LinkCard, CardGrid } from '@astrojs/starlight/components';`
 - End with links to one to three pages that come next, under `## Next`, when there is an obvious one.
+- A new page goes into `src/sidebar.mjs` and gets an icon of its own in `src/icons.ts`: a
+  [Lucide](https://lucide.dev) drawing, and a motion that says something about the page. The build
+  fails without one.
+- A new word for a thing of handOs goes into `reference/glossary.md`.
+- Every page is also served as Markdown, for the button on top of it and for llms.txt.
+  `src/lib/markdown.ts` replaces the components by what they show; a component that is new there has to
+  be added, and the build says so.
 - Links are absolute, with a slash at the end: `[Gestures](/use/gestures/)`. Link only to pages in the
   page list. A script function is linked at most once per page, to the API reference.
 
