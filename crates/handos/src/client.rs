@@ -20,7 +20,11 @@ pub enum ClientError {
     #[error("control socket: {0}")]
     Io(#[from] io::Error),
     #[error("{message}")]
-    Rpc { code: i64, message: String },
+    Rpc {
+        code: i64,
+        message: String,
+        data: Option<Value>,
+    },
     #[error("unexpected reply from the daemon: {0}")]
     Protocol(String),
 }
@@ -109,6 +113,7 @@ impl Client {
                 return Err(ClientError::Rpc {
                     code: error["code"].as_i64().unwrap_or(0),
                     message: error["message"].as_str().unwrap_or("error").to_owned(),
+                    data: error.get("data").cloned(),
                 });
             }
             return Ok(value.get("result").cloned().unwrap_or(Value::Null));

@@ -8,12 +8,10 @@
 use std::{fs, io, path::Path};
 
 use handos_hands::features::{PinchModel, PinchSpace};
+use handos_host::DEFAULT_BOX;
 use serde::Deserialize;
 
-use crate::{
-    pipeline::DEFAULT_BOX,
-    settings::{ConfigError, check_box, parse_yaml},
-};
+use crate::settings::{ConfigError, check_box, parse_yaml};
 
 /// The file format. Version 2 measures the box on the cursor point (between the thumb, index
 /// and middle fingertips); version 1 measured the palm centre and no longer fits.

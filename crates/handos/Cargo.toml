@@ -11,22 +11,27 @@ workspace = true
 [dependencies]
 handos-proto = { path = "../handos-proto" }
 handos-hands = { path = "../handos-hands" }
+handos-host = { path = "../handos-host" }
 handos-gesture = { path = "../handos-gesture" }
+handos-model = { path = "../handos-model" }
 handos-platform = { path = "../handos-platform" }
 handos-platform-wayland = { path = "../handos-platform-wayland" }
 handos-render = { path = "../handos-render" }
+handos-script = { path = "../handos-script" }
+handos-services = { path = "../handos-services" }
 anyhow.workspace = true
 calloop = { workspace = true, features = ["signals"] }
 clap.workspace = true
 libc.workspace = true
+rustix = { workspace = true, features = ["termios", "time"] }
 serde.workspace = true
 serde_json.workspace = true
 serde-saphyr.workspace = true
 sha2 = "0.10"
+tempfile.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
 handos-platform = { path = "../handos-platform", features = ["fake"] }
-tempfile = "3"

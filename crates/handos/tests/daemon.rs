@@ -1,18 +1,45 @@
+//! The real daemon and the tracker process it looks after.
 #![allow(
+    clippy::unwrap_used,
     clippy::expect_used,
     unsafe_code,
     reason = "tests fail loudly on setup errors and call libc to signal the daemon"
 )]
 
+mod common;
+
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
-    process::{Child, Command, Stdio},
+    os::unix::{fs::PermissionsExt, process::CommandExt},
+    path::{Path, PathBuf},
+    process::{Child, Stdio},
     thread,
     time::{Duration, Instant},
 };
 
+use common::Home;
+use serde_json::Value;
+
 struct Daemon(Child);
+
+impl Daemon {
+    fn start(home: &Home, tracker: &Path, args: &[&str]) -> Self {
+        let child = home
+            .command(&["daemon", "--headless", "--tracker"])
+            .arg(tracker)
+            .args(args)
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        Self(child)
+    }
+
+    fn signal(&self, signal: libc::c_int) {
+        // SAFETY: the test owns this running child process.
+        let sent = unsafe { libc::kill(self.0.id() as libc::pid_t, signal) };
+        assert_eq!(sent, 0);
+    }
+}
 
 impl Drop for Daemon {
     fn drop(&mut self) {
@@ -21,76 +48,154 @@ impl Drop for Daemon {
     }
 }
 
-#[test]
-fn daemon_records_valid_packets_and_releases_runtime_socket() {
-    let runtime = tempfile::tempdir().expect("temporary runtime directory");
-    let tracker = runtime.path().join("tracker");
-    let trace = runtime.path().join("live.htrace");
-    // Send a bad packet and a valid frame over the real tracker socket.
-    fs::write(
-        &tracker,
-        r#"#!/usr/bin/env python3
-import socket, struct, sys
-sock = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
-sock.connect(sys.argv[2])
-sock.send(b"\xff")
-sock.send(struct.pack("<BBBBxIQQ", 1, 1, 0, 0, 0, 10, 20))
-sock.recv(1024)
-"#,
-    )
-    .expect("write stub tracker");
-    fs::set_permissions(&tracker, fs::Permissions::from_mode(0o700)).expect("make stub executable");
+/// A tracker that is only as good as its test needs it to be.
+fn tracker(home: &Home, code: &str) -> PathBuf {
+    let path = home.path("bin/tracker");
+    let start = "#!/usr/bin/env python3\n\
+        import json, os, socket, struct, sys, time\n\
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)\n\
+        sock.connect(sys.argv[2])\n\
+        def frame(seq):\n    \
+            now = time.monotonic_ns() // 1000\n    \
+            sock.send(struct.pack('<BBBBxIQQ', 1, 1, 0, 0, seq, now, now))\n";
+    fs::write(&path, format!("{start}{code}")).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    path
+}
 
-    let binary = env!("CARGO_BIN_EXE_handos");
-    let mut daemon = Daemon(
-        Command::new(binary)
-            .arg("daemon")
-            .arg("--headless")
-            .arg("--tracker")
-            .arg(&tracker)
-            .arg("--record")
-            .arg(&trace)
-            .env("XDG_RUNTIME_DIR", runtime.path())
-            .stdout(Stdio::null())
-            .spawn()
-            .expect("start daemon"),
-    );
-
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while fs::metadata(&trace).map_or(0, |meta| meta.len()) < 45 {
-        assert!(
-            Instant::now() < deadline,
-            "tracker did not write a complete trace packet"
-        );
+#[track_caller]
+fn until<T>(what: &str, seconds: u64, mut look: impl FnMut() -> Option<T>) -> T {
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(Instant::now() < deadline, "never {what}");
         thread::sleep(Duration::from_millis(20));
     }
+}
 
-    let second = Command::new(binary)
-        .arg("daemon")
-        .arg("--headless")
-        .env("XDG_RUNTIME_DIR", runtime.path())
-        .output()
-        .expect("start second daemon");
-    assert!(!second.status.success());
-    assert!(String::from_utf8_lossy(&second.stderr).contains("daemon already running"));
-
-    // SAFETY: the test owns this running child process.
-    assert_eq!(
-        unsafe { libc::kill(daemon.0.id() as libc::pid_t, libc::SIGTERM) },
-        0
+#[test]
+fn daemon_records_valid_packets_and_releases_runtime_socket() {
+    let home = Home::new();
+    // A bad packet, a frame, and the same frame again.
+    let tracker = tracker(
+        &home,
+        "sock.send(b'\\xff')\n\
+         now = time.monotonic_ns() // 1000\n\
+         for _ in range(2):\n    \
+             sock.send(struct.pack('<BBBBxIQQ', 1, 1, 0, 0, 0, now, now))\n\
+         time.sleep(100)\n",
     );
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let status = loop {
-        if let Some(status) = daemon.0.try_wait().expect("poll daemon") {
-            break status;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "daemon did not exit after SIGTERM"
-        );
-        thread::sleep(Duration::from_millis(20));
-    };
+    let trace = home.path("live.htrace");
+    let mut daemon = Daemon::start(&home, &tracker, &["--record", trace.to_str().unwrap()]);
+    let size = || fs::metadata(&trace).map_or(0, |meta| meta.len());
+    until("recorded", 20, || (size() >= 45).then_some(()));
+
+    let second = home.run(&["daemon", "--headless"]);
+    assert_ne!(second.code, 0);
+    assert!(
+        second.err.contains("daemon already running"),
+        "{}",
+        second.err
+    );
+
+    daemon.signal(libc::SIGTERM);
+    let status = until("stopped", 10, || daemon.0.try_wait().unwrap());
     assert!(status.success());
-    assert!(!runtime.path().join("handos/tracker.sock").exists());
-    assert_eq!(fs::metadata(&trace).expect("trace recorded").len(), 45);
+    assert!(!home.path("run/handos/tracker.sock").exists());
+    assert_eq!(size(), 45, "one frame");
+}
+
+#[test]
+fn handos_ends_in_order_with_its_terminal_unless_nohup_is_in_between() {
+    for nohup in [false, true] {
+        let home = Home::new();
+        let tracker = tracker(&home, "time.sleep(100)\n");
+        let mut command = home.command(&["daemon", "--headless", "--tracker"]);
+        command.arg(tracker).stdout(Stdio::null());
+        if nohup {
+            let ignore = || {
+                // SAFETY: `signal` may be called between `fork` and `exec`.
+                unsafe { libc::signal(libc::SIGHUP, libc::SIG_IGN) };
+                Ok(())
+            };
+            // SAFETY: as above.
+            unsafe { command.pre_exec(ignore) };
+        }
+        let mut daemon = Daemon(command.spawn().unwrap());
+        until("ready", 20, || {
+            (home.run(&["status"]).code == 0).then_some(())
+        });
+        daemon.signal(libc::SIGHUP);
+        if nohup {
+            thread::sleep(Duration::from_millis(500));
+            assert_eq!(home.run(&["status"]).code, 0);
+        } else {
+            let status = until("stopped", 10, || daemon.0.try_wait().unwrap());
+            assert!(status.success(), "{status}");
+        }
+    }
+}
+
+#[test]
+fn a_paused_handos_makes_sure_that_the_camera_is_closed() {
+    for polite in [true, false] {
+        let home = Home::new();
+        let tracker = tracker(
+            &home,
+            &format!(
+                "polite = {}\n{}",
+                if polite { "True" } else { "False" },
+                r#"
+sock.settimeout(0.05)
+mode, seq = "active", 0
+while True:
+    try:
+        mode = json.loads(sock.recv(65537)[1:])["mode"]
+    except TimeoutError:
+        pass
+    if mode == "off" and polite:
+        status = {"type": "status", "mode": "off", "fps": 0, "infer_ms": 0, "dropped": 0}
+        sock.send(b"\x02" + json.dumps(status).encode())
+    else:
+        seq += 1
+        frame(seq)
+"#
+            ),
+        );
+        let _daemon = Daemon::start(&home, &tracker, &[]);
+        let seen = || -> Option<(String, Option<u64>, u64)> {
+            let status: Value = serde_json::from_str(&home.run(&["status"]).out).ok()?;
+            let tracker = &status["tracker"];
+            Some((
+                tracker["state"].as_str()?.into(),
+                tracker["pid"].as_u64(),
+                tracker["frames"].as_u64()?,
+            ))
+        };
+        let first = until("saw frames", 20, || {
+            seen().and_then(|(_, pid, frames)| pid.filter(|_| frames > 2))
+        });
+
+        assert_eq!(home.run(&["pause"]).code, 0);
+        if polite {
+            thread::sleep(Duration::from_secs(5));
+        } else {
+            until("stopped it", 10, || {
+                seen().filter(|(_, pid, _)| pid.is_none())
+            });
+            assert!(!Path::new("/proc").join(first.to_string()).exists());
+            // And no other one opens the camera.
+            thread::sleep(Duration::from_secs(2));
+        }
+        let (state, pid, paused_at) = seen().unwrap();
+        assert_eq!((state.as_str(), pid), ("paused", polite.then_some(first)));
+
+        assert_eq!(home.run(&["resume"]).code, 0);
+        let pid = until("saw frames again", 20, || {
+            seen().and_then(|(_, pid, frames)| pid.filter(|_| frames > paused_at + 2))
+        });
+        assert_eq!(pid == first, polite);
+    }
 }

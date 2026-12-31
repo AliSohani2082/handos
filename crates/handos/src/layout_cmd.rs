@@ -15,7 +15,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use handos::{
-    layout::{Arrangement, Screen, Side, plausible_mm, size_from_diagonal},
+    layout::{self, Arrangement, Screen, Side, plausible_mm, size_from_diagonal},
     paths,
 };
 use handos_platform::{OutputId, OutputInfo, Rect};
@@ -476,7 +476,7 @@ pub fn edit(client: &mut Client) -> Result<Option<Arrangement>> {
         );
     }
     let path = paths::layout_file().context("set HOME to locate layout.yaml")?;
-    let saved = Arrangement::load(&path).ok().flatten();
+    let saved = layout::load(&path).ok().flatten();
     let mut arrangement = match saved {
         // Keep a saved arrangement if it covers every connected screen.
         Some(a) if outputs.iter().all(|o| a.find(&o.name).is_some()) => Arrangement::new(
@@ -675,9 +675,7 @@ pub fn edit(client: &mut Client) -> Result<Option<Arrangement>> {
         return Ok(None);
     }
     arrangement.normalise();
-    arrangement
-        .save(&path)
-        .with_context(|| format!("write {}", path.display()))?;
+    layout::save(&arrangement, &path).with_context(|| format!("write {}", path.display()))?;
     client.call("layout.reload", Value::Null)?;
     eprintln!("Saved {}", path.display());
     for i in 0..arrangement.screens.len() {

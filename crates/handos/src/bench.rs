@@ -7,22 +7,21 @@
 
 use std::{
     fs::{self, File},
-    io::{BufReader, Write},
+    io::Write,
     path::{Path, PathBuf},
     process::Command,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::{Context, Result, bail};
-use handos::pipeline::{Config, Pipeline};
-use handos_gesture::clutch::Mode;
+use handos_host::{Config, Inline, StandIn};
 use handos_platform::{
     Button, DisplayList, Input, OutputId, OutputInfo, Overlay, PlatformError, Rect, System,
 };
-use handos_proto::{MSG_FRAME, decode_frame, trace::TraceReader};
+use handos_script::Bundle;
 use serde_json::{Value, json};
 
-use crate::client::Client;
+use crate::{client::Client, trace_cmd};
 
 /// The pointer settles this long after a still window opens before it counts.
 const SETTLE_US: u64 = 500_000;
@@ -46,6 +45,8 @@ impl Overlay for Recorder {
     fn clear(&mut self, _: OutputId) {}
 }
 
+impl System for Recorder {}
+
 impl Input for Recorder {
     fn pointer_abs(&mut self, _: OutputId, x: f64, y: f64) {
         self.moves.push((self.now_us, [x as f32, y as f32]));
@@ -54,8 +55,6 @@ impl Input for Recorder {
     fn axis(&mut self, _: f64, _: f64) {}
     fn axis_stop(&mut self) {}
 }
-
-impl System for Recorder {}
 
 /// Root-mean-square distance of the points from their mean, in the points' unit.
 pub fn rms_about_mean(points: &[[f32; 2]]) -> Option<f32> {
@@ -84,13 +83,13 @@ pub fn pooled_rms(windows: &[Vec<[f32; 2]>]) -> Option<f32> {
     (n > 0).then(|| (ss / n as f64).sqrt() as f32)
 }
 
-fn parse_size(text: &str) -> Result<(i32, i32)> {
+pub fn parse_size(text: &str) -> Result<(i32, i32)> {
     let (w, h) = text
         .split_once('x')
-        .context("--output must be WIDTHxHEIGHT, e.g. 1920x1080")?;
+        .context("a size is WIDTHxHEIGHT, such as 1920x1080")?;
     let (w, h): (i32, i32) = (w.parse()?, h.parse()?);
     if w <= 0 || h <= 0 {
-        bail!("--output must be positive");
+        bail!("a size is positive");
     }
     Ok((w, h))
 }
@@ -126,9 +125,8 @@ pub fn jitter(
 ) -> Result<()> {
     let (width, height) = parse_size(output)?;
     let windows = windows(windows_path)?;
-    let file = File::open(trace).with_context(|| format!("open {}", trace.display()))?;
-    let mut reader = TraceReader::new(BufReader::new(file))?;
-    let mut desktop = Recorder {
+    let frames = trace_cmd::frames(trace)?;
+    let desktop = Recorder {
         output: OutputInfo {
             id: OutputId(1),
             name: "bench".into(),
@@ -144,28 +142,16 @@ pub fn jitter(
         moves: Vec::new(),
         now_us: 0,
     };
-    let mut pipeline = Pipeline::new(config);
-    let mut packet = Vec::new();
-    let mut frames = 0u64;
-    let mut first = None;
-    while reader.read_packet(&mut packet)? {
-        if packet.first() != Some(&MSG_FRAME) {
-            continue;
-        }
-        let frame = decode_frame(&packet)?;
-        let t = frame.t_capture_us;
-        let t0 = *first.get_or_insert(t);
-        if frames == 0 {
-            pipeline.set_mode(Mode::Default, t);
-        }
-        desktop.now_us = t - t0;
-        pipeline.on_frame(&frame, t, &mut desktop, &|| None);
-        // Keep measuring through a fist or a 30 s gap: jitter is about stillness, not the clutch.
-        if pipeline.mode() == Mode::Sleep {
-            pipeline.set_mode(Mode::Default, t);
-        }
-        frames += 1;
+    let start_us = frames.first().map_or(0, |frame| frame.t_capture_us);
+    // Nothing but the pointer, so that no fist and no long pause sends it to sleep.
+    let mut inline = Inline::new(config, json!({}), StandIn::default(), desktop, start_us);
+    inline.load(Bundle::from_source("handos.std.pointer.setup()"))?;
+    inline.host.wake(start_us, &mut inline.desktop);
+    for frame in &frames {
+        inline.desktop.now_us = frame.t_capture_us - start_us;
+        inline.frame(frame, frame.t_capture_us);
     }
+    let desktop = inline.desktop;
     let spans = windows.clone().unwrap_or_else(|| vec![(0, u64::MAX)]);
     let samples: Vec<Vec<[f32; 2]>> = spans
         .iter()
@@ -185,7 +171,7 @@ pub fn jitter(
         "trace": trace,
         "windows": windows_path,
         "output": [width, height],
-        "frames": frames,
+        "frames": frames.len(),
         "pointer_moves": desktop.moves.len(),
         "samples": counted,
         "jitter_px_rms": rms,
@@ -198,8 +184,9 @@ pub fn jitter(
         None => println!("| Pointer jitter | no pointer samples in the windows | ≤ 3 px RMS |"),
     }
     println!(
-        "| Samples | {counted} of {} moves, {frames} frames | |",
-        desktop.moves.len()
+        "| Samples | {counted} of {} moves, {} frames | |",
+        desktop.moves.len(),
+        frames.len()
     );
     eprintln!("wrote {}", file.display());
     Ok(())

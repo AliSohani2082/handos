@@ -12,11 +12,14 @@ use std::{
 
 use handos::{
     calibration::Calibration,
+    packages::risky_combinations,
     paths,
     settings::{ConfigError, Settings},
 };
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+
+use crate::scripts_cmd;
 
 /// The camera probe runs for two seconds; give it time to start Python and open the device.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
@@ -50,6 +53,7 @@ pub fn run(
     vulkan_driver: Option<String>,
 ) -> ExitCode {
     let mut r = Report::default();
+    let parses = settings.is_ok();
     let settings = match settings {
         Ok(settings) => {
             let detail = if config.exists() {
@@ -66,13 +70,18 @@ pub fn run(
         }
     };
 
-    wayland(&mut r);
-    vulkan(&mut r, vulkan_driver);
+    desktop(&mut r, vulkan_driver);
     let tracker = tracker(&mut r, &settings);
     model(&mut r);
     camera(&mut r, &settings, tracker.as_deref());
-    hyprland(&mut r);
     calibration(&mut r, &settings);
+    // Settings that do not parse have failed above; loading scripts would only repeat it.
+    if parses {
+        scripts(&mut r, config);
+    }
+    secrets(&mut r, config);
+    providers(&mut r, &settings);
+    packages(&mut r, &settings);
 
     if r.failed.is_empty() {
         println!("all required checks passed");
@@ -83,31 +92,43 @@ pub fn run(
     }
 }
 
-fn wayland(r: &mut Report) {
-    let globals = match handos_platform_wayland::probe::globals() {
-        Ok(globals) => globals,
-        Err(err) => {
-            let display = env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "(unset)".into());
-            r.fail("wayland", format!("cannot connect to {display}: {err}"));
-            return;
+fn desktop(r: &mut Report, vulkan_driver: Option<String>) {
+    let wayland = if env::var_os("WAYLAND_DISPLAY").is_some() {
+        handos_platform_wayland::probe::globals().map_err(|err| err.to_string())
+    } else {
+        Err("WAYLAND_DISPLAY is unset".into())
+    };
+    match wayland {
+        Ok(globals) => {
+            wayland_checks(r, &globals);
+            vulkan(r, vulkan_driver);
+            hyprland(r);
         }
-    };
+        Err(error) => r.fail(
+            "wayland",
+            format!("{error}. The daemon can run with --headless"),
+        ),
+    }
+}
+
+fn global_version(globals: &[(String, u32)], name: &str) -> Option<u32> {
+    globals
+        .iter()
+        .filter(|(interface, _)| interface == name)
+        .map(|&(_, version)| version)
+        .max()
+}
+
+fn wayland_checks(r: &mut Report, globals: &[(String, u32)]) {
     r.ok("wayland", "display reachable");
-    let version = |name: &str| {
-        globals
-            .iter()
-            .filter(|(interface, _)| interface == name)
-            .map(|&(_, v)| v)
-            .max()
-    };
-    match version("zwlr_layer_shell_v1") {
+    match global_version(globals, "zwlr_layer_shell_v1") {
         Some(v) => r.ok("layer shell", format!("zwlr_layer_shell_v1 v{v}")),
         None => r.fail(
             "layer shell",
             "zwlr_layer_shell_v1 missing: no overlay possible",
         ),
     }
-    match version("zwlr_virtual_pointer_manager_v1") {
+    match global_version(globals, "zwlr_virtual_pointer_manager_v1") {
         Some(v) if v >= 2 => r.ok(
             "virtual pointer",
             format!("zwlr_virtual_pointer_manager_v1 v{v}"),
@@ -136,7 +157,7 @@ fn vulkan(r: &mut Report, driver: Option<String>) {
 }
 
 /// `program` as the shell would find it.
-fn which(program: &str) -> Option<PathBuf> {
+pub(crate) fn which(program: &str) -> Option<PathBuf> {
     let candidate = Path::new(program);
     if candidate.components().count() > 1 {
         return is_executable(candidate).then(|| candidate.to_owned());
@@ -343,5 +364,62 @@ fn calibration(r: &mut Report, settings: &Settings) {
             "calibration",
             format!("{err}; run `handos calibrate` again"),
         ),
+    }
+}
+
+fn scripts(r: &mut Report, config: &Path) {
+    match scripts_cmd::load(config, None) {
+        Ok(loaded) => r.ok("scripts", scripts_cmd::describe(&loaded).join("; ")),
+        Err(message) => r.fail("scripts", message),
+    }
+}
+
+fn secrets(r: &mut Report, config: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let path = config.with_file_name("secrets.yaml");
+    match path.metadata() {
+        Ok(details) => {
+            let mode = details.permissions().mode() & 0o777;
+            if mode & 0o077 == 0 {
+                r.ok("secrets", format!("{} has mode {mode:o}", path.display()));
+            } else {
+                r.fail(
+                    "secrets",
+                    format!(
+                        "{0} has mode {mode:o} and others can read it; run `chmod 600 {0}`",
+                        path.display()
+                    ),
+                );
+            }
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            r.info("secrets", "no secrets.yaml");
+        }
+        Err(err) => r.fail("secrets", format!("{}: {err}", path.display())),
+    }
+}
+
+fn providers(r: &mut Report, settings: &Settings) {
+    for (name, provider) in &settings.providers {
+        let Some(program) = provider.command.first() else {
+            continue;
+        };
+        match which(program) {
+            Some(path) => r.ok("provider", format!("{name}: {}", path.display())),
+            None => r.fail("provider", format!("{name}: `{program}` not found on PATH")),
+        }
+    }
+}
+
+fn packages(r: &mut Report, settings: &Settings) {
+    match which("git") {
+        Some(path) => r.ok("git", path.display().to_string()),
+        None => r.warn("git", "not found; `handos pkg` needs it"),
+    }
+    for (name, listed) in &settings.packages {
+        // What is granted is what can happen.
+        for risk in risky_combinations(&listed.allow) {
+            r.warn("package", format!("{name} is granted {risk}"));
+        }
     }
 }
