@@ -148,10 +148,12 @@ mod tests {
                     assert_eq!(rgba, rim);
                     assert!(radius > style.joint_radius);
                 }
+                ref other => panic!("a skeleton drew {other:?}"),
             }
         }
         assert!(prims[n..].iter().all(|p| match *p {
             Prim::Line { rgba, .. } | Prim::Dot { rgba, .. } => rgba != rim,
+            _ => false,
         }));
     }
 }

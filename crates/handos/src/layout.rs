@@ -718,6 +718,8 @@ impl Plane {
                         rgba,
                     })
                 }
+                // The daemon draws nothing else yet.
+                _ => None,
             })
             .collect()
     }
