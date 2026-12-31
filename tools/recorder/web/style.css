@@ -1,0 +1,327 @@
+:root {
+	color-scheme: dark;
+	--back: #0e1316;
+	--panel: #171e23;
+	--line: #2a343b;
+	--text: #edf2f4;
+	--quiet: #9fb0ba;
+	--left: #45e0cb;
+	--right: #ffbf69;
+	--record: #ff5d5d;
+	--good: #7ee08a;
+	font: 16px/1.4 system-ui, sans-serif;
+}
+* {
+	box-sizing: border-box;
+}
+[hidden] {
+	display: none !important;
+}
+body {
+	margin: 0;
+	height: 100vh;
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	background: var(--back);
+	color: var(--text);
+	overflow: hidden;
+}
+h1,
+h2,
+p,
+ol {
+	margin: 0;
+	padding: 0;
+}
+header {
+	display: flex;
+	justify-content: space-between;
+	align-items: end;
+	gap: 2rem;
+	padding: 0.8rem 1.4rem 0.6rem;
+}
+h1 {
+	font-size: 1.35rem;
+	line-height: 1.2;
+}
+#about,
+#camera {
+	color: var(--quiet);
+}
+#camera {
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+#camera.poor {
+	color: var(--right);
+}
+main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 17rem;
+	gap: 1.2rem;
+	padding: 0 1.4rem;
+	min-height: 0;
+}
+#stage {
+	min-height: 0;
+	display: grid;
+	place-items: center;
+	container-type: size;
+}
+/* The picture handOs sees is 4:3. A wider camera is cut on both sides, here and in the tests. */
+#picture {
+	position: relative;
+	width: min(100cqw, 100cqh * 4 / 3);
+	aspect-ratio: 4 / 3;
+	border-radius: 14px;
+	overflow: hidden;
+	background: #000;
+	outline: 2px solid var(--line);
+}
+.recording #picture {
+	outline: 4px solid var(--record);
+}
+#picture video,
+#picture canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+#picture video {
+	object-fit: cover;
+	transform: scaleX(-1);
+}
+#count {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	font-size: 60cqh;
+	font-weight: 800;
+	line-height: 1;
+	text-shadow: 0 0 40px #000a;
+	pointer-events: none;
+}
+#badge {
+	position: absolute;
+	top: 1rem;
+	left: 1rem;
+	padding: 0.25rem 0.8rem;
+	border-radius: 99px;
+	background: #000a;
+	font-weight: 600;
+}
+#badge:empty {
+	display: none;
+}
+.recording #badge {
+	background: var(--record);
+	color: #1c0000;
+}
+#notice {
+	position: absolute;
+	inset: auto 0 0;
+	padding: 0.9rem 1.2rem;
+	background: #331a1aee;
+	border-top: 2px solid var(--record);
+	font-size: 1.1rem;
+}
+nav {
+	overflow-y: auto;
+	min-height: 0;
+}
+#progress {
+	color: var(--quiet);
+	margin-bottom: 0.5rem;
+}
+#scenes {
+	list-style: none;
+	display: grid;
+	gap: 0.4rem;
+}
+#scenes button {
+	width: 100%;
+	display: grid;
+	grid-template-columns: 1.6rem 1fr;
+	gap: 0 0.5rem;
+	text-align: left;
+	padding: 0.55rem 0.7rem;
+	border: 1px solid transparent;
+	border-radius: 10px;
+	background: var(--panel);
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+#scenes [aria-current] {
+	border-color: var(--text);
+}
+#scenes .mark {
+	grid-row: span 3;
+	align-self: center;
+	font-weight: 700;
+	color: var(--quiet);
+}
+#scenes .done .mark {
+	color: var(--good);
+}
+#scenes small {
+	color: var(--quiet);
+}
+#scenes .outcome {
+	grid-column: 2;
+}
+#scenes .outcome:empty {
+	display: none;
+}
+#scenes .good {
+	color: var(--good);
+}
+#scenes .bad {
+	color: var(--record);
+	overflow-wrap: anywhere;
+}
+footer {
+	padding: 0.7rem 1.4rem 0.9rem;
+	display: grid;
+	gap: 0.6rem;
+}
+#words {
+	min-height: 4.4rem;
+	text-align: center;
+}
+#now {
+	font-size: clamp(1.4rem, 3.4vh, 2.3rem);
+	font-weight: 650;
+	line-height: 1.2;
+}
+#next {
+	color: var(--quiet);
+	font-size: 1.05rem;
+}
+#timeline {
+	position: relative;
+	height: 8px;
+	border-radius: 4px;
+	background: var(--panel);
+}
+#done {
+	height: 100%;
+	width: 0;
+	border-radius: 4px;
+	background: var(--quiet);
+}
+footer.recording #done {
+	background: var(--record);
+}
+#timeline i {
+	position: absolute;
+	top: -3px;
+	width: 2px;
+	height: 14px;
+	background: var(--quiet);
+}
+#keys {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0.5rem 0.7rem;
+	min-height: 2.6rem;
+}
+#keys span {
+	display: flex;
+	align-items: center;
+	gap: 0.3rem;
+	padding-right: 0.8rem;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--panel);
+}
+#keys span button {
+	border: 0;
+	padding: 0.35rem 0.1rem 0.35rem 0.4rem;
+}
+#keys button {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.35rem 0.8rem 0.35rem 0.4rem;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--panel);
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+#keys button.main {
+	background: var(--text);
+	color: #0b0f11;
+	font-weight: 700;
+}
+kbd {
+	display: inline-block;
+	min-width: 1.9rem;
+	padding: 0.1rem 0.5rem;
+	border-radius: 6px;
+	border: 1px solid #55646e;
+	border-bottom-width: 3px;
+	background: #20292f;
+	color: var(--text);
+	font: 600 0.95rem system-ui, sans-serif;
+	text-align: center;
+}
+:focus-visible {
+	outline: 3px solid var(--left);
+	outline-offset: 2px;
+}
+dialog {
+	max-width: 48rem;
+	border: 1px solid var(--line);
+	border-radius: 16px;
+	background: var(--panel);
+	color: inherit;
+	padding: 1.6rem 2rem;
+}
+dialog::backdrop {
+	background: #000b;
+}
+dialog ol {
+	margin: 0.8rem 0 0.8rem 1.3rem;
+	display: grid;
+	gap: 0.35rem;
+}
+dialog p {
+	margin-top: 0.6rem;
+}
+#all-keys {
+	display: grid;
+	grid-template-columns: repeat(3, auto);
+	gap: 0 2rem;
+	margin-top: 1.1rem;
+}
+h3 {
+	margin: 0 0 0.5rem;
+	font-size: 1rem;
+}
+dl {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0.35rem 0.7rem;
+	align-items: center;
+	margin: 0;
+}
+dd {
+	margin: 0;
+}
+.quiet {
+	color: var(--quiet);
+}
+@media (max-width: 900px) {
+	main {
+		grid-template-columns: 1fr;
+	}
+	nav {
+		display: none;
+	}
+}
