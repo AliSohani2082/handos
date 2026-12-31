@@ -7,9 +7,9 @@ Use the supplied systemd user unit to run handOs with your graphical session. Th
 
 ## Pass the session environment
 
-The user manager needs the environment of the desktop you want handOs to control. On Wayland the daemon uses `WAYLAND_DISPLAY`. Hyprland also uses `HYPRLAND_INSTANCE_SIGNATURE` for features such as finding the focused screen. Under uwsm the session environment is imported for you.
+The user manager needs the environment of the desktop you want handOs to control. On Wayland the daemon uses `WAYLAND_DISPLAY`. Hyprland also uses `HYPRLAND_INSTANCE_SIGNATURE` for features such as finding the focused screen. Hyprland 0.57 passes them on and starts `graphical-session.target` itself, and so does uwsm.
 
-For a Hyprland session that needs an explicit import, add this line to your Hyprland configuration before your next login:
+An older Hyprland needs this line in `hyprland.conf` before your next login:
 
 ```ini
 exec-once = dbus-update-activation-environment --systemd WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP
@@ -32,7 +32,13 @@ The unit starts `~/.cargo/bin/handos` and includes `~/.local/bin` on its `PATH` 
 
 ## Bind a key
 
-On Hyprland, add this binding to your configuration and reload it:
+On Hyprland, add this binding to `hyprland.lua` and reload it:
+
+```lua
+hl.bind("SUPER + H", hl.dsp.exec_cmd("handos toggle"))
+```
+
+If yours still uses `hyprland.conf`, add this instead:
 
 ```ini
 bind = SUPER, H, exec, handos toggle

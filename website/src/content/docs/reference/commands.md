@@ -67,7 +67,7 @@ Checks the desktop, GPU, tracker, model and camera. No daemon needed. Prints dia
 
 ### layout
 
-Needs the daemon. Opens the interactive screen arrangement editor. Saving applies the arrangement and reports where it was saved. On Hyprland, the command can also print monitor lines and offer to apply them for the current compositor session. Example: `handos layout`.
+Needs the daemon. Opens the interactive screen arrangement editor. Saving applies the arrangement and reports where it was saved. On Hyprland, the command can also print monitor rules and offer to apply them for the current compositor session. Example: `handos layout`.
 
 ### calibrate
 

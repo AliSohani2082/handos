@@ -52,7 +52,7 @@ The editor saves `layout.yaml` in the handOs state directory (usually `~/.local/
 
 ## Match the mouse layout too
 
-On Hyprland, if the compositor has different screen positions, the editor prints `monitor =` lines and offers to apply them. Answer `y` to apply them until Hyprland reloads its configuration. Add the printed lines to `hyprland.conf` to keep them across reloads.
+On Hyprland, if the compositor has different screen positions, the editor prints the monitor rules that match and offers to apply them. Answer `y` to apply them until Hyprland reads its settings again. To keep them, add the printed rules to `hyprland.lua`, or to `hyprland.conf` if yours still uses that. handOs never edits Hyprland's settings.
 
 On other desktops, use your desktop's display settings to make the physical mouse cross screens the same way. The saved handOs arrangement controls how your hand crosses screens independently of those settings.
 

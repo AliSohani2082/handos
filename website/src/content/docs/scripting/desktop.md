@@ -50,12 +50,12 @@ For punctuation that requires Shift on a US keyboard, spell the chord with the b
 | Call | What it does |
 | --- | --- |
 | `type(text)` | Types into the focused application. Needs `input.keyboard`. |
-| `insert_text(text, opts)` | Types by default (`method = "type"`). With `method = "paste"`, sets the clipboard and sends the paste shortcut. Needs `input.keyboard`, plus `clipboard.read` and `clipboard.write` for paste. Give `at` to click first (also needs `input.pointer`). |
+| `insert_text(text, opts)` | Types by default (`method = "type"`). With `method = "paste"`, goes through the clipboard and sends the paste shortcut. Needs `input.keyboard`, plus `clipboard.read` and `clipboard.write` for paste. Give `at` to click first (also needs `input.pointer`). |
 | `insert_image(image, opts)` | Pastes an image value. Give `at` to click first or omit it to use the current focus. Needs `input.keyboard`, `input.pointer`, `clipboard.read` and `clipboard.write`. |
 | `clipboard.get()` | Returns a string, an image or `nil`. Needs `clipboard.read`. |
 | `clipboard.set(value)` | Puts text or an image on the clipboard. Needs `clipboard.write`. |
 
-These calls wait for a result. Text input accepts up to 100,000 bytes per call. Paste replaces the clipboard contents. handOs uses Ctrl+V, or Ctrl+Shift+V when it recognises a terminal.
+These calls wait for a result. Text input accepts up to 100,000 bytes per call. A paste goes through the clipboard, which then gets back what was on it before. If no application takes the pasted content within a second, that content stays on the clipboard. handOs uses Ctrl+V, or Ctrl+Shift+V when it recognises a terminal.
 
 ## Read windows, screens and command output
 
