@@ -216,6 +216,15 @@ impl Keyboard {
         steps
     }
 
+    /// What has to happen before a shortcut. Without it, the shortcut begins with that.
+    pub fn ready(&mut self) -> Vec<Step> {
+        let mut steps = Vec::new();
+        if !matches!(self.layout, Some(Layout::Us)) {
+            self.switch(&mut steps, Layout::Us);
+        }
+        steps
+    }
+
     /// Presses evdev codes in order, then releases only the newly pressed keys in reverse.
     pub fn chord(&mut self, codes: &[u32]) -> Vec<Step> {
         let mut steps = Vec::new();
@@ -245,9 +254,7 @@ impl Keyboard {
         if self.held.contains(&code) == pressed {
             return;
         }
-        if !matches!(self.layout, Some(Layout::Us)) {
-            self.switch(steps, Layout::Us);
-        }
+        steps.extend(self.ready());
         if pressed {
             self.held.push(code);
         } else {
