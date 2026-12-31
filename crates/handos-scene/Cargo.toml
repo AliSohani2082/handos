@@ -1,0 +1,20 @@
+[package]
+name = "handos-scene"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+handos-hands = { path = "../handos-hands" }
+handos-model = { path = "../handos-model" }
+handos-render = { path = "../handos-render", default-features = false }
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+handos-model = { path = "../handos-model", features = ["testing"] }
+proptest.workspace = true

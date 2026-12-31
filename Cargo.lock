@@ -819,6 +819,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "handos-scene"
+version = "0.1.0"
+dependencies = [
+ "handos-hands",
+ "handos-model",
+ "handos-render",
+ "proptest",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "harfrust"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
