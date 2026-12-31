@@ -8,6 +8,17 @@ pub enum Quality {
     Lost,
 }
 
+impl Quality {
+    /// 1 seen, 0.5 guessed, 0 gone.
+    pub const fn score(self) -> f32 {
+        match self {
+            Self::Tracked => 1.0,
+            Self::Coasting => 0.5,
+            Self::Lost => 0.0,
+        }
+    }
+}
+
 pub fn quality(accepted: bool, last_accepted_us: Option<u64>, now_us: u64) -> Quality {
     if accepted {
         Quality::Tracked

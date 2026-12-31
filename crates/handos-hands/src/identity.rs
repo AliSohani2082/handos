@@ -8,6 +8,9 @@ pub type Role = Handedness;
 const GRACE_US: u64 = 500_000;
 const MIN_SCORE: f32 = 0.8;
 const CONFIRM_FRAMES: u8 = 3;
+/// Hands that cover less of each other than this are still told apart: held up close to the
+/// camera, two open hands touch with their thumbs.
+const OVERLAP: f32 = 0.4;
 
 pub const fn index(role: Role) -> usize {
     match role {
@@ -103,10 +106,16 @@ fn bounds(points: &Landmarks) -> ([f32; 2], [f32; 2]) {
     (min, max)
 }
 
+/// Whether the boxes around two hands share `OVERLAP` of the smaller one.
 fn overlaps(a: &Landmarks, b: &Landmarks) -> bool {
-    let (amin, amax) = bounds(a);
-    let (bmin, bmax) = bounds(b);
-    (0..2).all(|axis| amin[axis] <= bmax[axis] && bmin[axis] <= amax[axis])
+    let [a, b] = [bounds(a), bounds(b)];
+    let shared = (
+        [0, 1].map(|axis| a.0[axis].max(b.0[axis])),
+        [0, 1].map(|axis| a.1[axis].min(b.1[axis])),
+    );
+    let area = |(min, max): ([f32; 2], [f32; 2])| (max[0] - min[0]) * (max[1] - min[1]);
+    (0..2).all(|axis| shared.0[axis] <= shared.1[axis])
+        && area(shared) >= OVERLAP * area(a).min(area(b))
 }
 
 #[cfg(test)]
@@ -143,6 +152,33 @@ mod tests {
         assert_eq!(identity.update(&swapped, 6), [Some(2), Some(1)]);
         assert_eq!(identity.update(&[], 500_005), [Some(2), Some(1)]);
         assert_eq!(identity.update(&[], 500_006), [None; 2]);
+    }
+
+    #[test]
+    fn hands_may_touch_but_not_cover_each_other() {
+        use crate::synth::SynthHand;
+        let pair = |x: f32, size: f32| {
+            [Role::Left, Role::Right].map(|role| {
+                let side = if role == Role::Left { -x } else { x };
+                let hand = SynthHand {
+                    size,
+                    ..SynthHand::open(role, [0.5 + side, 0.5])
+                };
+                hand.packet(role as u32 + 1, 4.0 / 3.0)
+            })
+        };
+        let roles = |hands: [Hand; 2]| {
+            let mut identity = Identity::default();
+            (0..3).fold([None; 2], |_, now| identity.update(&hands, now))
+        };
+        let touching = pair(0.19, 0.2);
+        let [(_, left), (right, _)] = [
+            bounds(&touching[1].landmarks),
+            bounds(&touching[0].landmarks),
+        ];
+        assert!(left[0] > right[0], "the thumbs do not touch");
+        assert_eq!(roles(touching), [Some(1), Some(2)]);
+        assert_eq!(roles(pair(0.05, 0.2)), [None; 2]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use std::f32::consts::TAU;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Params {
     pub min_cutoff: f32,
     pub beta: f32,

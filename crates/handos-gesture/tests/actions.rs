@@ -26,6 +26,7 @@ fn hand(index: bool, middle: bool, x: f32, y: f32) -> HandState {
         quality: Quality::Tracked,
         image,
         world: Some(world),
+        raw: (image, Some(world)),
         velocity: [[0.0; 2]; 21],
         t_capture_us: 0,
         aspect: 4.0 / 3.0,
