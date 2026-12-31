@@ -1,0 +1,26 @@
+/* The blue is the one handOs draws its strings and rings with. */
+:root {
+	--sl-color-accent-low: #0b2a3b;
+	--sl-color-accent: #1583bd;
+	--sl-color-accent-high: #a9e0ff;
+}
+
+:root[data-theme='light'] {
+	--sl-color-accent-low: #d5effd;
+	--sl-color-accent: #0a6a9c;
+	--sl-color-accent-high: #073a56;
+}
+
+/* Tables of options: the first column is names, which should not break. */
+.sl-markdown-content td:first-child > code:only-child {
+	white-space: nowrap;
+}
+
+.film {
+	display: block;
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 0.5rem;
+	background: #0d1117;
+}
