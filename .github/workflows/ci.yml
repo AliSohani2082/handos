@@ -81,3 +81,15 @@ jobs:
 
       - name: uv run pytest
         run: uv run pytest
+
+  # The recorder and the test bench, without a camera and without desktops.
+  python-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: tests of the recorder
+        run: python3 -m unittest discover tools/recorder
+
+      - name: tests of the test bench
+        run: python3 -m unittest discover tools/testbench
