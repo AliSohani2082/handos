@@ -4,7 +4,7 @@ title: Luau runtime and the handos API
 status: Done
 assignee: []
 created_date: '2026-12-29T20:58:44Z'
-updated_date: '2026-12-31T05:03:01Z'
+updated_date: '2026-12-31T13:28:49Z'
 labels:
   - core
   - rust
@@ -76,6 +76,8 @@ Evidence
 - #2: a_broken_script_leaves_the_running_one_alone, a_new_generation_replaces_everything_the_old_one_had.
 - #3: a_turn_over_its_budget_is_stopped_even_inside_pcall, memory_is_limited_and_the_vm_survives, no_script_can_take_the_others_down (tests/hostile.rs).
 - #4: a_package_may_only_do_what_it_was_allowed.
+
+After the review of the pull requests: a signal may consist of at most 256 parts and a trigger of 128 (no_script_can_take_the_others_down has the attacks). Before, a signal mixed with itself some forty times stopped the host.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
