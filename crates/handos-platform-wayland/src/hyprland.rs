@@ -190,23 +190,73 @@ pub fn parse_monitors(json: &str) -> Option<Vec<Monitor>> {
         .collect()
 }
 
-/// The `monitor =` rule (also the argument of `hyprctl keyword monitor`) that keeps the
-/// monitor's mode, scale and transform and moves it to `x`, `y` in logical pixels.
-pub fn monitor_rule(m: &Monitor, x: i32, y: i32) -> String {
-    let mut rule = format!(
-        "{},{}x{}@{:.2},{}x{},{}",
-        m.name,
-        m.width,
-        m.height,
-        m.refresh_rate,
-        x,
-        y,
-        trim_float(m.scale)
-    );
-    if m.transform != 0 {
-        rule.push_str(&format!(",transform,{}", m.transform));
+/// How Hyprland's settings are written: in Lua now, in a format of their own before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Settings {
+    /// `hyprland.lua`
+    Lua,
+    /// `hyprland.conf`
+    Conf,
+}
+
+impl Settings {
+    /// Those of the running Hyprland. Only one that reads Lua also runs it.
+    pub fn of_this() -> Self {
+        match query("/eval return") {
+            Some(reply) if reply.trim() == "ok" => Self::Lua,
+            _ => Self::Conf,
+        }
     }
-    rule
+
+    pub fn file(self) -> &'static str {
+        match self {
+            Self::Lua => "hyprland.lua",
+            Self::Conf => "hyprland.conf",
+        }
+    }
+
+    /// The line that keeps the monitor's mode, scale and transform and moves it to `x`, `y` in
+    /// logical pixels.
+    pub fn monitor_rule(self, m: &Monitor, x: i32, y: i32) -> String {
+        let mode = format!("{}x{}@{:.2}", m.width, m.height, m.refresh_rate);
+        let scale = trim_float(m.scale);
+        let turned = |written: &str| match m.transform {
+            0 => String::new(),
+            n => format!("{written}{n}"),
+        };
+        match self {
+            Self::Lua => format!(
+                "hl.monitor({{ output = {:?}, mode = \"{mode}\", position = \"{x}x{y}\", \
+                 scale = {scale}{} }})",
+                m.name,
+                turned(", transform = ")
+            ),
+            Self::Conf => format!(
+                "monitor = {},{mode},{x}x{y},{scale}{}",
+                m.name,
+                turned(",transform,")
+            ),
+        }
+    }
+
+    /// Applies such a line until Hyprland reads its settings again, or says why it did not.
+    pub fn apply(self, rule: &str) -> Result<(), String> {
+        let path = socket_path().ok_or("this is not Hyprland")?;
+        self.apply_at(&path, rule)
+    }
+
+    fn apply_at(self, path: &Path, rule: &str) -> Result<(), String> {
+        let request = match self {
+            Self::Lua => format!("/eval {rule}"),
+            Self::Conf => format!("/keyword {}", rule.replacen(" = ", " ", 1)),
+        };
+        // It may answer only after it has moved the monitor.
+        let reply = query_at(path, &request, Instant::now() + 25 * TIMEOUT).ok_or("no answer")?;
+        match reply.trim() {
+            "ok" => Ok(()),
+            complaint => Err(complaint.to_owned()),
+        }
+    }
 }
 
 fn trim_float(v: f64) -> String {
@@ -316,31 +366,69 @@ pub(crate) fn focus(path: &Path, id: &str) -> Result<(), PlatformError> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    const SAMPLE: &str = include_str!("../tests/fixtures/monitors.json");
+
     #[test]
-    fn monitors_parse_and_rules_keep_mode_scale_and_transform() {
-        let json = include_str!("../tests/fixtures/monitors.json");
-        let monitors = super::parse_monitors(json).expect("monitors");
+    fn a_rule_keeps_mode_scale_and_transform_in_either_format() {
+        let monitors = parse_monitors(SAMPLE).expect("monitors");
         assert!(monitors.len() >= 2, "{monitors:?}");
         let laptop = &monitors[0];
         assert_eq!(laptop.name, "eDP-1");
         assert_eq!(
-            super::monitor_rule(laptop, 640, 1440),
-            "eDP-1,1920x1080@60.10,640x1440,1"
+            Settings::Conf.monitor_rule(laptop, 640, 1440),
+            "monitor = eDP-1,1920x1080@60.10,640x1440,1"
         );
-        let rotated = super::Monitor {
+        assert_eq!(
+            Settings::Lua.monitor_rule(laptop, 640, 1440),
+            r#"hl.monitor({ output = "eDP-1", mode = "1920x1080@60.10", position = "640x1440", scale = 1 })"#
+        );
+        let turned = Monitor {
             scale: 1.25,
             transform: 1,
             ..laptop.clone()
         };
         assert_eq!(
-            super::monitor_rule(&rotated, 0, 0),
-            "eDP-1,1920x1080@60.10,0x0,1.25,transform,1"
+            Settings::Conf.monitor_rule(&turned, 0, 0),
+            "monitor = eDP-1,1920x1080@60.10,0x0,1.25,transform,1"
+        );
+        assert_eq!(
+            Settings::Lua.monitor_rule(&turned, 0, 0),
+            r#"hl.monitor({ output = "eDP-1", mode = "1920x1080@60.10", position = "0x0", scale = 1.25, transform = 1 })"#
         );
     }
 
-    use super::*;
-
-    const SAMPLE: &str = include_str!("../tests/fixtures/monitors.json");
+    #[test]
+    fn a_rule_is_applied_only_if_hyprland_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rules.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let server = std::thread::spawn(move || {
+            let answers = ["ok", "ok", "unknown request"];
+            answers.map(|reply| {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut bytes = [0; 200];
+                let n = stream.read(&mut bytes).unwrap();
+                stream.write_all(reply.as_bytes()).unwrap();
+                String::from_utf8_lossy(&bytes[..n]).into_owned()
+            })
+        });
+        let conf = "monitor = eDP-1,1920x1080@60.10,0x0,1";
+        assert_eq!(Settings::Lua.apply_at(&path, "hl.monitor({})"), Ok(()));
+        assert_eq!(Settings::Conf.apply_at(&path, conf), Ok(()));
+        assert_eq!(
+            Settings::Conf.apply_at(&path, conf),
+            Err("unknown request".into())
+        );
+        assert_eq!(
+            server.join().unwrap()[..2],
+            [
+                "/eval hl.monitor({})",
+                "/keyword monitor eDP-1,1920x1080@60.10,0x0,1"
+            ]
+        );
+    }
 
     #[test]
     fn finds_the_focused_monitor_in_a_captured_reply() {

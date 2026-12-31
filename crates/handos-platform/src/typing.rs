@@ -105,7 +105,8 @@ impl Layout {
 
     fn render(&self) -> Keymap {
         let mut codes = String::from("xkb_keymap {\nxkb_keycodes { minimum = 8; maximum = 233;\n");
-        let mut symbols = String::from("xkb_symbols {\n");
+        // Desktops show the name in their list of keyboards.
+        let mut symbols = String::from("xkb_symbols {\nname[1] = \"handOs\";\n");
         let mut keys = Vec::new();
         let mut key = |code: u32, names: &str| {
             keys.push((code, names.split(", ").map(str::to_owned).collect()));
@@ -315,6 +316,7 @@ mod tests {
     #[test]
     fn the_us_map_covers_all_named_keys_and_real_modifiers() {
         let mut state = compile(Layout::Us.render());
+        assert_eq!(state.get_keymap().layout_get_name(0), "handOs");
         for code in (1..=767).filter(|&c| keys::name(c).is_some()) {
             let key = (code + 8).into();
             assert_ne!(state.key_get_one_sym(key).raw(), 0, "{code}");

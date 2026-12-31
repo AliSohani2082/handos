@@ -8,10 +8,7 @@
 //! hand over the whole arrangement, and Hyprland's layout can be made to match.
 #![allow(unsafe_code, reason = "libc termios calls for raw-mode terminal input")]
 
-use std::{
-    io::{self, BufRead, IsTerminal, Read, Write},
-    process::Command,
-};
+use std::io::{self, BufRead, IsTerminal, Read, Write};
 
 use anyhow::{Context, Result, bail};
 use handos::{
@@ -689,17 +686,18 @@ pub fn edit(client: &mut Client) -> Result<Option<Arrangement>> {
 }
 
 /// Shows the Hyprland monitor rules that make the *mouse* cross between screens the same way,
-/// and applies them on request (until Hyprland reloads its configuration).
+/// and applies them on request (until Hyprland reads its settings again).
 fn offer_hyprland(arrangement: &Arrangement, outputs: &[OutputInfo]) -> Result<()> {
     let Some(monitors) = hyprland::monitors() else {
         return Ok(());
     };
+    let settings = hyprland::Settings::of_this();
     let positions = arrangement.compositor_positions(outputs);
     let rules: Vec<String> = positions
         .iter()
         .filter_map(|(name, x, y)| {
             let m = monitors.iter().find(|m| &m.name == name)?;
-            Some(hyprland::monitor_rule(m, *x, *y))
+            Some(settings.monitor_rule(m, *x, *y))
         })
         .collect();
     let unchanged = positions.iter().all(|(name, x, y)| {
@@ -711,30 +709,27 @@ fn offer_hyprland(arrangement: &Arrangement, outputs: &[OutputInfo]) -> Result<(
         return Ok(());
     }
     eprintln!(
-        "
-Hyprland still places the screens differently, so your mouse crosses between them          another way. These rules make it match:"
+        "\nHyprland still places the screens differently, so your mouse crosses between them \
+         another way. These rules make it match:"
     );
     for rule in &rules {
-        eprintln!("  monitor = {rule}");
+        eprintln!("  {rule}");
     }
-    eprint!("Apply them now (until Hyprland reloads its config)? [y/N] ");
+    let file = settings.file();
+    eprint!("Apply them now (until Hyprland reads its settings again)? [y/N] ");
     io::stderr().flush()?;
     let mut answer = String::new();
     io::stdin().lock().read_line(&mut answer)?;
     if !answer.trim().eq_ignore_ascii_case("y") {
-        eprintln!("Left as is. Add the lines to hyprland.conf whenever you like.");
+        eprintln!("Left as is. Add the lines to {file} whenever you like.");
         return Ok(());
     }
     for rule in &rules {
-        let status = Command::new("hyprctl")
-            .args(["keyword", "monitor", rule])
-            .status()
-            .context("run hyprctl")?;
-        if !status.success() {
-            bail!("hyprctl keyword monitor {rule} failed");
+        if let Err(why) = settings.apply(rule) {
+            bail!("Hyprland did not take `{rule}`: {why}");
         }
     }
-    eprintln!("Applied. To keep it after a restart, put the lines above in hyprland.conf.");
+    eprintln!("Applied. To keep it after a restart, put the lines above in {file}.");
     Ok(())
 }
 

@@ -35,7 +35,7 @@ use x11rb::{
 
 x11rb::atom_manager! {
     pub(crate) Atoms: AtomCookies {
-        CLIPBOARD, TARGETS, UTF8_STRING, TEXT_UTF8: b"text/plain;charset=utf-8",
+        CLIPBOARD, CLIPBOARD_MANAGER, TARGETS, UTF8_STRING, TEXT_UTF8: b"text/plain;charset=utf-8",
         TEXT_PLAIN: b"text/plain", PNG: b"image/png", INCR, HANDOS_SELECTION,
         _NET_ACTIVE_WINDOW, _NET_CLIENT_LIST_STACKING, _NET_WM_DESKTOP,
         _NET_CURRENT_DESKTOP, _NET_WM_NAME, _NET_WM_STATE, _NET_WM_STATE_HIDDEN,
@@ -398,6 +398,18 @@ impl System for X11 {
 
     fn clipboard_set(&mut self, clip: Option<Clip>) -> Result<(), PlatformError> {
         self.clipboard.set(clip)
+    }
+
+    fn clipboard_keep(&mut self, token: u64) -> Result<(), PlatformError> {
+        self.clipboard.keep(token)
+    }
+
+    fn clipboard_restore(&mut self) -> Result<(), PlatformError> {
+        self.clipboard.restore()
+    }
+
+    fn clipboard_fetches(&self) -> Option<u64> {
+        self.clipboard.fetches()
     }
 
     fn capture(

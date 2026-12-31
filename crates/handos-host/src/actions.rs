@@ -25,6 +25,17 @@ use crate::layout::Plane;
 const FOCUS: Duration = Duration::from_millis(50);
 /// …and the application this long to notice a new clipboard.
 const CLIPBOARD: Duration = Duration::from_millis(30);
+/// The program that owns the clipboard has this long to hand over what is on it, or a paste
+/// replaces it for good.
+const KEEP: Duration = Duration::from_secs(1);
+/// What the application has not fetched by then stays on the clipboard. Putting the old content
+/// back would make a slow one paste that.
+const PATIENCE_US: u64 = 1_000_000;
+/// The first to fetch it may be a clipboard manager, and the application comes second. The old
+/// content comes back when nobody has fetched it for this long.
+const GRACE_US: u64 = 250_000;
+/// How often to look whether it has been fetched.
+const LOOK: Duration = Duration::from_millis(10);
 /// How long the overlay is gone before a picture is taken: until the compositor has drawn
 /// the screen without it.
 const HIDE_US: u64 = 60_000;
@@ -119,12 +130,34 @@ enum Part {
         pressed: bool,
     },
     Click(P2),
-    Clip(Clip),
+    /// Has the desktop remember what is on the clipboard.
+    Keep,
+    Copy(Clip),
     /// The paste shortcut of the window at this place, or of the active one.
     Paste(Option<P2>),
+    /// Waits until the application has fetched what it pastes.
+    Fetched,
+    /// Nobody waits for what comes after it.
+    Done,
+    /// Puts the clipboard back as it was.
+    Restore,
+    ReadClipboard,
     Pause(Duration),
     /// Lets go of the keys they still hold by then.
     LetGo(Whose),
+}
+
+/// A paste borrows the clipboard: what was on it comes back afterwards.
+enum Loan {
+    /// The desktop's answer that it remembers the old content comes under this token.
+    Asked(u64),
+    Kept,
+    /// Something else is on it since `out_us`. It has been fetched so often, last at `last_us`.
+    Out {
+        fetches: u64,
+        last_us: u64,
+        out_us: u64,
+    },
 }
 
 /// A picture that waits until the overlay has left the screen.
@@ -161,6 +194,7 @@ pub(crate) struct Actions {
     typing: VecDeque<Typing>,
     /// What is left of the first part of the first entry.
     steps: VecDeque<Step>,
+    loan: Option<Loan>,
     resume_us: u64,
     shots: Vec<Shot>,
     asked: HashMap<u64, Asked>,
@@ -186,15 +220,17 @@ impl Actions {
     }
 
     pub fn act(&mut self, by: By, reply: Option<Id>, action: DesktopAction, at: &mut At) {
-        let types = matches!(
-            action,
+        let queued = match action {
             DesktopAction::Chord(_)
-                | DesktopAction::Key { pressed: true, .. }
-                | DesktopAction::Type(_)
-                | DesktopAction::InsertText { .. }
-                | DesktopAction::InsertImage { .. }
-        );
-        if types && self.typing.len() >= QUEUE {
+            | DesktopAction::Key { pressed: true, .. }
+            | DesktopAction::Type(_)
+            | DesktopAction::InsertText { .. }
+            | DesktopAction::InsertImage { .. } => true,
+            // A paste has the clipboard until it is over.
+            DesktopAction::ClipboardGet | DesktopAction::ClipboardSet(_) => self.pasting(),
+            _ => false,
+        };
+        if queued && self.typing.len() >= QUEUE {
             let error = ApiError::unsupported("there is already too much waiting to be typed");
             return at.reply(reply, Err(error));
         }
@@ -262,16 +298,12 @@ impl Actions {
                     .chain(paste(Clip::Image(image), place));
                 return self.enqueue(by, reply, parts, at);
             }
-            DesktopAction::ClipboardGet => {
-                let Some(reply) = reply else { return };
-                let token = self.token();
-                match at.desktop.clipboard_get(token) {
-                    Ok(()) => {
-                        self.ask(token, owner, reply, None, at.now_us);
-                        return;
-                    }
-                    Err(error) => Err(refused(&error)),
-                }
+            DesktopAction::ClipboardGet if queued => {
+                return self.enqueue(by, reply, [Part::ReadClipboard], at);
+            }
+            DesktopAction::ClipboardGet => return self.read_clipboard(owner, reply, at),
+            DesktopAction::ClipboardSet(clip) if queued => {
+                return self.enqueue(by, reply, [Part::Copy(clip)], at);
             }
             DesktopAction::ClipboardSet(clip) => at
                 .desktop
@@ -346,6 +378,20 @@ impl Actions {
         self.tokens
     }
 
+    fn pasting(&self) -> bool {
+        let restores = |part: &Part| matches!(part, Part::Restore);
+        self.typing.iter().any(|t| t.parts.iter().any(restores))
+    }
+
+    fn read_clipboard(&mut self, owner: Owner, reply: Option<Id>, at: &mut At) {
+        let Some(reply) = reply else { return };
+        let token = self.token();
+        match at.desktop.clipboard_get(token) {
+            Ok(()) => self.ask(token, owner, reply, None, at.now_us),
+            Err(error) => at.reply(Some(reply), Err(refused(&error))),
+        }
+    }
+
     fn ask(
         &mut self,
         token: u64,
@@ -373,12 +419,18 @@ impl Actions {
         out: &mut Vec<HostEvent>,
     ) {
         for (token, result) in replies {
+            if matches!(self.loan, Some(Loan::Asked(asked)) if asked == token) {
+                self.loan = result.is_ok().then_some(Loan::Kept);
+                self.resume_us = 0;
+                continue;
+            }
             let Some(asked) = self.asked.remove(&token) else {
                 continue;
             };
             let result = result
                 .map_err(|error| refused(&error))
                 .map(|reply| match reply {
+                    SystemReply::Kept => Reply::Done,
                     SystemReply::Clipboard(clip) => Reply::Clip(clip),
                     SystemReply::Capture(image) => Reply::Image(match asked.picture {
                         Some((width, path)) => {
@@ -430,7 +482,10 @@ impl Actions {
         if self.typing.front().is_some_and(awaited) {
             self.lift_keys(at.desktop);
         }
-        self.typing.retain(|typing| !awaited(typing));
+        for typing in self.typing.iter_mut().filter(|typing| awaited(typing)) {
+            typing.cut_short();
+        }
+        self.typing.retain(|typing| !typing.parts.is_empty());
         self.let_go(Whose::Owner(owner), at);
     }
 
@@ -445,7 +500,9 @@ impl Actions {
         self.held.clear();
         let shots = self.shots.drain(..).map(|shot| shot.reply);
         let asked = self.asked.drain().map(|(_, asked)| asked.reply);
-        let typing: Vec<Id> = self.typing.drain(..).filter_map(|t| t.reply).collect();
+        let cut_short = |typing: &mut Typing| typing.cut_short();
+        let typing: Vec<Id> = self.typing.iter_mut().filter_map(cut_short).collect();
+        self.typing.retain(|typing| !typing.parts.is_empty());
         out.extend(shots.chain(asked).chain(typing).map(|id| HostEvent::Reply {
             id,
             result: Err(ApiError::new(Code::Asleep, why)),
@@ -580,12 +637,70 @@ impl Actions {
                 self.button(by, Button::Left, true, at.desktop);
                 self.button(by, Button::Left, false, at.desktop);
             }
-            Some(Part::Clip(clip)) => {
-                if let Err(error) = at.desktop.clipboard_set(Some(clip)) {
-                    self.give_up(&error, at);
+            Some(Part::Keep) => {
+                let token = self.token();
+                if at.desktop.clipboard_keep(token).is_ok() {
+                    self.loan = Some(Loan::Asked(token));
+                    self.pause(KEEP, at.now_us);
                 }
             }
+            Some(Part::Copy(clip)) => {
+                let kept = matches!(self.loan.take(), Some(Loan::Kept));
+                match at.desktop.clipboard_set(Some(clip)) {
+                    Ok(()) if kept => self.lend(at),
+                    Ok(()) => {}
+                    Err(error) => self.give_up(&error, at),
+                }
+            }
+            Some(Part::Fetched) => {
+                if let Some(Loan::Out {
+                    fetches, out_us, ..
+                }) = self.loan
+                {
+                    match at.desktop.clipboard_fetches() {
+                        Some(now) if now != fetches => {}
+                        Some(_) if at.now_us < out_us + PATIENCE_US => {
+                            self.wait(Part::Fetched, at.now_us);
+                        }
+                        _ => self.loan = None,
+                    }
+                }
+            }
+            Some(Part::Done) => {
+                let done = typing.reply.take();
+                at.reply(done, Ok(Reply::Done));
+            }
+            Some(Part::Restore) => {
+                if let Some(Loan::Out {
+                    fetches,
+                    last_us,
+                    out_us,
+                }) = &mut self.loan
+                    && let Some(now) = at.desktop.clipboard_fetches()
+                {
+                    if std::mem::replace(fetches, now) != now {
+                        *last_us = at.now_us;
+                    }
+                    // Some programs look at it all the time.
+                    let until_us = (*last_us + GRACE_US).min(*out_us + PATIENCE_US + GRACE_US);
+                    if at.now_us < until_us {
+                        self.wait(Part::Restore, at.now_us);
+                        return true;
+                    }
+                    if let Err(error) = at.desktop.clipboard_restore() {
+                        tracing::debug!("the clipboard could not be put back: {error}");
+                    }
+                }
+                self.loan = None;
+            }
+            Some(Part::ReadClipboard) => {
+                let reply = typing.reply.take();
+                self.read_clipboard(by.owner, reply, at);
+            }
             Some(Part::Paste(place)) => {
+                if self.loan.is_some() {
+                    self.lend(at);
+                }
                 let keys: &[u32] = if in_terminal(place, at) {
                     &[CTRL, SHIFT, V]
                 } else {
@@ -606,13 +721,43 @@ impl Actions {
         self.resume_us = now_us + pause.as_micros() as u64;
     }
 
+    /// Looks at `part` of the first thing to type again a little later.
+    fn wait(&mut self, part: Part, now_us: u64) {
+        if let Some(typing) = self.typing.front_mut() {
+            typing.parts.push_front(part);
+        }
+        self.pause(LOOK, now_us);
+    }
+
+    /// Counts from now on who fetches what is on the clipboard.
+    fn lend(&mut self, at: &At) {
+        self.loan = at.desktop.clipboard_fetches().map(|fetches| Loan::Out {
+            fetches,
+            last_us: at.now_us,
+            out_us: at.now_us,
+        });
+    }
+
     /// The first thing to type cannot be typed here.
     fn give_up(&mut self, error: &PlatformError, at: &mut At) {
         self.steps.clear();
         self.keyboard = Keyboard::default();
-        if let Some(typing) = self.typing.pop_front() {
-            at.reply(typing.reply, Err(refused(error)));
+        if let Some(typing) = self.typing.front_mut() {
+            at.reply(typing.cut_short(), Err(refused(error)));
         }
+    }
+}
+
+impl Typing {
+    /// Nothing more of it is typed, but the clipboard is put back as it was.
+    fn cut_short(&mut self) -> Option<Id> {
+        let pasted = !self.parts.iter().any(|part| matches!(part, Part::Paste(_)));
+        self.parts.retain(|part| match part {
+            Part::Restore => true,
+            Part::Fetched => pasted,
+            _ => false,
+        });
+        self.reply.take()
     }
 }
 
@@ -628,7 +773,15 @@ fn click(place: Option<P2>) -> Vec<Part> {
 }
 
 fn paste(clip: Clip, place: Option<P2>) -> Vec<Part> {
-    vec![Part::Clip(clip), Part::Pause(CLIPBOARD), Part::Paste(place)]
+    vec![
+        Part::Keep,
+        Part::Copy(clip),
+        Part::Pause(CLIPBOARD),
+        Part::Paste(place),
+        Part::Fetched,
+        Part::Done,
+        Part::Restore,
+    ]
 }
 
 fn platform(button: MouseButton) -> Button {
@@ -918,6 +1071,48 @@ mod tests {
             self.now_us = until_us;
         }
 
+        /// Goes on for so long, with a desktop that answers at once.
+        fn go_on(&mut self, for_us: u64) {
+            let until_us = self.now_us + for_us;
+            loop {
+                let replies = std::mem::take(&mut self.desktop.system.replies);
+                self.actions.answer(replies, &mut self.out);
+                let Some(due) = self.actions.deadline().filter(|due| *due <= until_us) else {
+                    break;
+                };
+                self.now_us = self.now_us.max(due);
+                self.with(Actions::play);
+            }
+            self.now_us = until_us;
+        }
+
+        /// Has `text` pasted, and goes on until the shortcut has been pressed.
+        fn paste(&mut self, by: By, text: &str) {
+            let before = self.keys().len();
+            let paste = DesktopAction::InsertText {
+                text: text.into(),
+                at: None,
+                method: InsertMethod::Paste,
+            };
+            self.act(by, paste);
+            while self.keys().len() < before + 4 {
+                self.go_on(1_000);
+            }
+        }
+
+        /// Another program looks at the clipboard.
+        fn fetch(&mut self) {
+            let fetches = &mut self.desktop.system.fetches;
+            *fetches = fetches.map(|fetches| fetches + 1);
+        }
+
+        fn clipboard(&self) -> &str {
+            match &self.desktop.system.clipboard {
+                Some(Clip::Text(text)) => text,
+                other => panic!("{other:?}"),
+            }
+        }
+
         fn keys(&self) -> Vec<(u32, bool)> {
             let key = |call: &InputCall| match call {
                 InputCall::Key(code, pressed) => Some((*code, *pressed)),
@@ -998,7 +1193,7 @@ mod tests {
                     method: InsertMethod::Paste,
                 },
             );
-            b.play(b.now_us + 1_000_000);
+            b.go_on(1_000_000);
             b.keys()
                 .into_iter()
                 .filter(|k| k.1)
@@ -1008,6 +1203,135 @@ mod tests {
         assert_eq!(paste(Some([100.0, 100.0])), [CTRL, SHIFT, V]);
         assert_eq!(paste(None), [CTRL, V]);
         assert_eq!(b.desktop.system.clipboard, Some(Clip::Text("x".into())));
+    }
+
+    #[test]
+    fn a_paste_puts_the_clipboard_back_after_the_application_has_fetched_it() {
+        let mut b = Bench::new();
+        b.desktop.system.clipboard = Some(Clip::Text("mine".into()));
+        b.paste(ME, "x");
+        b.go_on(500_000);
+        assert_eq!((b.clipboard(), b.out.len()), ("x", 0), "a slow application");
+        b.fetch();
+        b.go_on(20_000);
+        assert_eq!(
+            (b.clipboard(), b.out.len()),
+            ("x", 1),
+            "nobody waits longer"
+        );
+        // So that was a clipboard manager, and this is the application.
+        b.go_on(200_000);
+        b.fetch();
+        b.go_on(200_000);
+        assert_eq!(b.clipboard(), "x");
+        b.go_on(100_000);
+        assert_eq!(b.clipboard(), "mine");
+        assert_eq!((b.actions.deadline(), b.out.len()), (None, 1));
+    }
+
+    #[test]
+    fn a_program_that_looks_at_the_clipboard_all_the_time_does_not_hold_up_the_rest() {
+        let mut b = Bench::new();
+        b.desktop.system.clipboard = Some(Clip::Text("mine".into()));
+        b.paste(ME, "x");
+        b.act(ME, DesktopAction::Type("after".into()));
+        for _ in 0..13 {
+            b.fetch();
+            b.go_on(100_000);
+        }
+        assert_eq!(b.clipboard(), "mine");
+        b.go_on(1_000_000);
+        assert_eq!(b.out.len(), 2);
+    }
+
+    #[test]
+    fn a_paste_that_nothing_fetches_stays_on_the_clipboard() {
+        let mut b = Bench::new();
+        b.desktop.system.clipboard = Some(Clip::Text("mine".into()));
+        b.paste(ME, "x");
+        b.go_on(3_000_000);
+        assert_eq!((b.clipboard(), b.out.len()), ("x", 1));
+        // It is what the next paste finds.
+        b.paste(ME, "y");
+        b.fetch();
+        b.go_on(1_000_000);
+        assert_eq!((b.clipboard(), b.out.len()), ("x", 2));
+    }
+
+    #[test]
+    fn a_paste_does_not_wait_for_a_program_that_takes_every_copy_over() {
+        let mut b = Bench::new();
+        b.paste(ME, "x");
+        b.desktop.system.fetches = None;
+        b.go_on(20_000);
+        assert_eq!((b.clipboard(), b.out.len()), ("x", 1));
+        assert_eq!(b.actions.deadline(), None);
+    }
+
+    #[test]
+    fn an_owner_that_does_not_hand_over_the_clipboard_delays_a_paste_but_does_not_stop_it() {
+        let mut b = Bench::new();
+        let paste = DesktopAction::InsertText {
+            text: "x".into(),
+            at: None,
+            method: InsertMethod::Paste,
+        };
+        b.act(ME, paste);
+        b.desktop.system.replies.clear();
+        b.go_on(900_000);
+        assert!(b.keys().is_empty());
+        b.go_on(400_000);
+        assert_eq!((b.keys().len(), b.out.len()), (4, 1));
+        assert_eq!((b.clipboard(), b.actions.deadline()), ("x", None));
+    }
+
+    #[test]
+    fn a_paste_that_is_cut_short_puts_the_clipboard_back_too() {
+        let mut b = Bench::new();
+        b.desktop.system.clipboard = Some(Clip::Text("mine".into()));
+        let paste = || DesktopAction::InsertText {
+            text: "x".into(),
+            at: None,
+            method: InsertMethod::Paste,
+        };
+        b.act(FLOW, paste());
+        b.go_on(10_000);
+        assert_eq!((b.clipboard(), b.keys().len()), ("x", 0));
+        b.with(|actions, at| actions.forget(FLOW.owner, at));
+        b.go_on(1_000_000);
+        assert_eq!((b.clipboard(), b.keys().len()), ("mine", 0));
+
+        // The shortcut has been pressed already, so the application may still fetch it.
+        b.paste(FLOW, "x");
+        b.actions.stop("asleep", &mut b.desktop, &mut b.out);
+        assert_eq!(b.out.len(), 1);
+        b.go_on(500_000);
+        assert_eq!(b.clipboard(), "x");
+        b.fetch();
+        b.go_on(500_000);
+        assert_eq!((b.clipboard(), b.out.len()), ("mine", 1));
+        assert_eq!(b.actions.deadline(), None);
+    }
+
+    #[test]
+    fn whoever_uses_the_clipboard_waits_for_the_paste_before() {
+        let mut b = Bench::new();
+        b.desktop.system.clipboard = Some(Clip::Text("mine".into()));
+        b.paste(ME, "x");
+        b.act(ME, DesktopAction::ClipboardGet);
+        b.act(ME, DesktopAction::ClipboardSet(Clip::Text("new".into())));
+        assert_eq!((b.clipboard(), b.out.len()), ("x", 0));
+        b.fetch();
+        b.go_on(1_000_000);
+        assert_eq!((b.clipboard(), b.out.len()), ("new", 3));
+        let read = b.out.iter().find_map(|event| match event {
+            HostEvent::Reply { result, .. } => match result.as_ref().unwrap() {
+                Reply::Clip(clip) => clip.clone(),
+                _ => None,
+            },
+            _ => None,
+        });
+        assert_eq!(read, Some(Clip::Text("mine".into())));
     }
 
     #[test]

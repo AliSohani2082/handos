@@ -43,8 +43,8 @@ pub(crate) fn corner(
     let s = (h / 1080.0).clamp(0.5, 3.0);
     let (pw, ph) = (210.0 * s, 260.0 * s);
     let margin = 16.0 * s;
-    // Below the mode dot in the top-right corner.
-    let top = 48.0 * s;
+    // Below the mode badge in the top right corner, which is as big on a small screen.
+    let top = 48.0 * s.max(1.0);
     let left = match role {
         Role::Right => w - pw - margin,
         Role::Left => margin,

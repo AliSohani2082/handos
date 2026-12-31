@@ -185,6 +185,8 @@ impl Input for FakeDesktop {
 pub enum SystemCall {
     ClipboardGet(u64),
     ClipboardSet(Option<Clip>),
+    ClipboardKeep(u64),
+    ClipboardRestore,
     Capture(u64, OutputId, Option<Rect>),
     Windows,
     Focus(String),
@@ -196,6 +198,9 @@ pub struct FakeSystem {
     pub features: Features,
     pub calls: Vec<SystemCall>,
     pub clipboard: Option<Clip>,
+    pub kept: Option<Option<Clip>>,
+    /// What [`System::clipboard_fetches`] says.
+    pub fetches: Option<u64>,
     pub windows: Vec<Window>,
     pub focused_output: Option<String>,
     pub capture: Option<Arc<ImageData>>,
@@ -216,6 +221,8 @@ impl Default for FakeSystem {
             },
             calls: Vec::new(),
             clipboard: None,
+            kept: None,
+            fetches: Some(0),
             focused_output: None,
             windows: Vec::new(),
             capture: None,
@@ -242,6 +249,22 @@ impl System for FakeDesktop {
             .push(SystemCall::ClipboardSet(clip.clone()));
         self.system.clipboard = clip;
         Ok(())
+    }
+    fn clipboard_keep(&mut self, token: u64) -> Result<(), PlatformError> {
+        self.system.calls.push(SystemCall::ClipboardKeep(token));
+        self.system.kept = Some(self.system.clipboard.clone());
+        self.system.replies.push((token, Ok(SystemReply::Kept)));
+        Ok(())
+    }
+    fn clipboard_restore(&mut self) -> Result<(), PlatformError> {
+        self.system.calls.push(SystemCall::ClipboardRestore);
+        if let Some(kept) = self.system.kept.take() {
+            self.system.clipboard = kept;
+        }
+        Ok(())
+    }
+    fn clipboard_fetches(&self) -> Option<u64> {
+        self.system.fetches
     }
     fn capture(
         &mut self,

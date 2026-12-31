@@ -2,6 +2,7 @@
 //! drive, and the clipboard, windows and pixels scripts may ask for.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod clipboard;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 pub mod typing;
@@ -33,7 +34,7 @@ pub struct OutputInfo {
     /// Connector name such as `eDP-1`, as `mapping.target` and `overlay.outputs` name it.
     pub name: String,
     pub logical_rect: Rect,
-    /// Fractional on outputs with fractional scaling, which M1 has not tested.
+    /// Fractional on outputs with fractional scaling.
     pub scale: f64,
     /// Physical size in millimetres as the monitor reports it (EDID), in the same orientation
     /// as `logical_rect`; `[0, 0]` when unknown (projectors, some virtual outputs).
@@ -152,6 +153,21 @@ pub trait System {
     fn clipboard_set(&mut self, _clip: Option<Clip>) -> Result<(), PlatformError> {
         Err(PlatformError::Unsupported("the clipboard"))
     }
+    /// Remembers what is on the clipboard in all its formats, for
+    /// [`System::clipboard_restore`], and answers [`SystemReply::Kept`].
+    fn clipboard_keep(&mut self, _token: u64) -> Result<(), PlatformError> {
+        Err(PlatformError::Unsupported("the clipboard"))
+    }
+    /// Puts back what [`System::clipboard_keep`] remembered, unless another program has copied
+    /// something since handOs did.
+    fn clipboard_restore(&mut self) -> Result<(), PlatformError> {
+        Err(PlatformError::Unsupported("the clipboard"))
+    }
+    /// How often other programs have fetched what handOs put on the clipboard. `None` as soon as
+    /// another program has taken it over.
+    fn clipboard_fetches(&self) -> Option<u64> {
+        None
+    }
     /// Captures `rect` (logical pixels within `output`), or all of the output. Whatever the
     /// overlay shows at that moment is in the picture; the caller clears it first.
     fn capture(
@@ -182,6 +198,8 @@ pub trait System {
 #[derive(Clone, Debug)]
 pub enum SystemReply {
     Clipboard(Option<Clip>),
+    /// What was on the clipboard can be put back.
+    Kept,
     Capture(Arc<ImageData>),
 }
 

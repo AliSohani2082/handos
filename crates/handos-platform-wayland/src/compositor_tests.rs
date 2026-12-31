@@ -46,7 +46,11 @@ use wayland_server::{
 };
 use xkbcommon::xkb;
 
-use crate::{EventQueue, OverlayOutputs, Wayland, connect_to};
+use crate::{
+    EventQueue, OverlayOutputs, Wayland,
+    clipboard::{Content, Format},
+    connect_to,
+};
 
 #[derive(Default)]
 struct Record {
@@ -75,6 +79,8 @@ struct Server {
     record: Arc<Mutex<Record>>,
     keys: Option<xkb::State>,
     current: Option<source::ExtDataControlSourceV1>,
+    /// Who hears about it.
+    devices: Vec<device::ExtDataControlDeviceV1>,
     extra_readers: bool,
     /// The seat has one of its own.
     has_keyboard: bool,
@@ -84,6 +90,7 @@ enum Command {
     Stop,
     Unplug,
     Seat,
+    Program(UnixStream),
 }
 
 struct Desktop {
@@ -117,6 +124,7 @@ impl Desktop {
                 record: observations,
                 keys: None,
                 current: None,
+                devices: Vec::new(),
                 extra_readers: mode == Mode::Readers,
                 has_keyboard: mode != Mode::LateSeat,
             };
@@ -145,6 +153,9 @@ impl Desktop {
                     Ok(Command::Seat) => {
                         handle.create_global::<Server, wl_seat::WlSeat, _>(7, ());
                     }
+                    Ok(Command::Program(stream)) => {
+                        handle.insert_client(stream, Arc::new(())).unwrap();
+                    }
                     _ => (),
                 }
                 display.dispatch_clients(&mut state).unwrap();
@@ -152,8 +163,22 @@ impl Desktop {
                 thread::sleep(Duration::from_millis(1));
             }
         });
+        Self::connect(client, record, commands, Some(server))
+    }
+    /// Another program on this desktop.
+    fn neighbour(&self) -> Self {
+        let (client, server) = UnixStream::pair().unwrap();
+        self.commands.send(Command::Program(server)).unwrap();
+        Self::connect(client, self.record.clone(), self.commands.clone(), None)
+    }
+    fn connect(
+        stream: UnixStream,
+        record: Arc<Mutex<Record>>,
+        commands: mpsc::Sender<Command>,
+        server: Option<thread::JoinHandle<()>>,
+    ) -> Self {
         let (mut client, queue) = connect_to(
-            Connection::from_socket(client).unwrap(),
+            Connection::from_socket(stream).unwrap(),
             OverlayOutputs::All,
         )
         .unwrap();
@@ -166,7 +191,7 @@ impl Desktop {
             queue,
             record,
             commands,
-            server: Some(server),
+            server,
             wake,
         }
     }
@@ -463,13 +488,15 @@ type Types = Mutex<Vec<String>>;
 requests!(
     manager::ExtDataControlManagerV1,
     (),
-    |_s, _c, _o, r, _d, _dh, i| {
+    |s, _c, _o, r, _d, _dh, i| {
         match r {
             manager::Request::CreateDataSource { id } => {
                 i.init(id, Types::default());
             }
             manager::Request::GetDataDevice { id, .. } => {
-                i.init(id, ()).selection(None);
+                let device = i.init(id, ());
+                device.selection(None);
+                s.devices.push(device);
             }
             _ => (),
         }
@@ -487,36 +514,42 @@ requests!(
 requests!(
     device::ExtDataControlDeviceV1,
     (),
-    |s, c, o, r, _d, dh, _i| {
+    |s, _c, _o, r, _d, dh, _i| {
         if let device::Request::SetSelection { source } = r {
             if let Some(old) = s.current.take() {
                 old.cancelled();
             }
-            if let Some(source) = source {
-                let offer = c
+            for device in s.devices.iter().filter(|device| device.is_alive()) {
+                let Some(source) = &source else {
+                    device.selection(None);
+                    continue;
+                };
+                let offer = device
+                    .client()
+                    .unwrap()
                     .create_resource::<offer::ExtDataControlOfferV1, _, Server>(
                         dh,
                         1,
                         source.clone(),
                     )
                     .unwrap();
-                o.data_offer(&offer);
+                device.data_offer(&offer);
                 let types = source.data::<Types>().unwrap().lock().unwrap().clone();
                 for mime in types.into_iter().rev() {
                     offer.offer(mime);
                 }
-                o.selection(Some(&offer));
-                if s.extra_readers {
-                    for _ in 0..2 {
-                        let (reader, writer) = rustix::pipe::pipe().unwrap();
-                        source.send("text/plain".into(), writer.as_fd());
-                        s.record.lock().unwrap().readers.push(reader.into());
-                    }
-                }
-                s.current = Some(source);
-            } else {
-                o.selection(None);
+                device.selection(Some(&offer));
             }
+            if let Some(source) = &source
+                && s.extra_readers
+            {
+                for _ in 0..2 {
+                    let (reader, writer) = rustix::pipe::pipe().unwrap();
+                    source.send("text/plain".into(), writer.as_fd());
+                    s.record.lock().unwrap().readers.push(reader.into());
+                }
+            }
+            s.current = source;
         }
     }
 );
@@ -525,10 +558,8 @@ requests!(
     source::ExtDataControlSourceV1,
     |_s, _c, _o, r, d, _dh, _i| {
         if let offer::Request::Receive { mime_type, fd } = r {
-            assert!(matches!(
-                mime_type.as_str(),
-                "text/plain;charset=utf-8" | "image/png"
-            ));
+            let types = d.data::<Types>().unwrap().lock().unwrap();
+            assert!(types.contains(&mime_type), "{mime_type}");
             d.send(mime_type, fd.as_fd());
         }
     }
@@ -730,9 +761,22 @@ fn wlr_is_used_only_when_ext_is_missing() {
     }
 }
 
+/// What a program finds on the clipboard while the one that copied it goes on.
+fn paste(reader: &mut Desktop, owner: &mut Desktop) -> Option<Clip> {
+    reader.sync();
+    reader.client.clipboard_get(123).unwrap();
+    reader.sync();
+    owner.sync();
+    let SystemReply::Clipboard(clip) = reader.answer(123).unwrap() else {
+        panic!()
+    };
+    clip
+}
+
 #[test]
-fn own_selection_round_trips_text_and_an_image_and_can_be_cleared() {
+fn another_program_gets_text_and_an_image_until_they_are_cleared() {
     let mut desktop = Desktop::new(Mode::Normal);
+    let mut other = desktop.neighbour();
     let original = Arc::new(ImageData::new(1, 1, vec![4, 5, 6, 7]).unwrap());
     for clip in [
         Some(Clip::Text("سلام".into())),
@@ -741,17 +785,103 @@ fn own_selection_round_trips_text_and_an_image_and_can_be_cleared() {
     ] {
         desktop.client.clipboard_set(clip.clone()).unwrap();
         desktop.sync();
-        desktop.client.clipboard_get(123).unwrap();
-        let SystemReply::Clipboard(answer) = desktop.answer(123).unwrap() else {
-            panic!()
-        };
-        match (answer, clip) {
+        match (paste(&mut other, &mut desktop), clip) {
             (Some(Clip::Image(image)), Some(Clip::Image(expected))) => {
                 assert_eq!(image.rgba, expected.rgba)
             }
             (got, want) => assert_eq!(got, want),
         }
     }
+}
+
+#[test]
+fn what_was_just_copied_is_there_at_once_until_another_program_copies() {
+    let mut desktop = Desktop::new(Mode::Normal);
+    let mut other = desktop.neighbour();
+    let text = |text: &str| Some(Clip::Text(text.into()));
+    let read = |desktop: &mut Desktop| {
+        // The compositor has not answered yet.
+        desktop.client.clipboard_get(5).unwrap();
+        let SystemReply::Clipboard(clip) = desktop.answer(5).unwrap() else {
+            panic!()
+        };
+        clip
+    };
+    for clip in [text("one"), text("two"), None, text("three")] {
+        desktop.client.clipboard_set(clip.clone()).unwrap();
+        assert_eq!(read(&mut desktop), clip);
+        assert_eq!(read(&mut desktop), clip);
+    }
+    other.client.clipboard_set(text("theirs")).unwrap();
+    other.sync();
+    assert_eq!(paste(&mut desktop, &mut other), text("theirs"));
+}
+
+/// Has `reader` remember everything that `owner` has copied.
+fn keep(reader: &mut Desktop, owner: &mut Desktop) -> Vec<Format> {
+    reader.sync();
+    reader.client.clipboard_keep(9).unwrap();
+    reader.sync();
+    owner.sync();
+    assert!(matches!(reader.answer(9).unwrap(), SystemReply::Kept));
+    let mut formats = reader.client.clipboard.kept();
+    formats.sort();
+    formats
+}
+
+#[test]
+fn a_page_comes_back_with_all_its_formats_after_a_paste() {
+    let mut desktop = Desktop::new(Mode::Normal);
+    let mut other = desktop.neighbour();
+    let page = [
+        ("text/html", "<b>خانه</b>"),
+        ("text/plain;charset=utf-8", "خانه"),
+        ("text/x-moz-url", "https://example.org"),
+    ];
+    let page = page.map(|(name, data)| (name.to_owned(), data.as_bytes().to_vec()));
+    let content = Content::Kept(page.to_vec());
+    let qh = other.client.qh.clone();
+    other.client.clipboard.set(Some(content), &qh).unwrap();
+    other.sync();
+    assert_eq!(keep(&mut desktop, &mut other), page);
+
+    let text = |text: &str| Some(Clip::Text(text.into()));
+    desktop.client.clipboard_set(text("pasted")).unwrap();
+    desktop.sync();
+    assert_eq!(desktop.client.clipboard_fetches(), Some(0));
+    assert_eq!(paste(&mut other, &mut desktop), text("pasted"));
+    assert_eq!(desktop.client.clipboard_fetches(), Some(1));
+
+    desktop.client.clipboard_restore().unwrap();
+    desktop.sync();
+    assert_eq!(keep(&mut other, &mut desktop), page);
+    // It comes from handOs now, which finds it there as well.
+    desktop.client.clipboard_get(5).unwrap();
+    let answer = desktop.answer(5).unwrap();
+    assert!(matches!(answer, SystemReply::Clipboard(clip) if clip == text("خانه")));
+}
+
+#[test]
+fn an_empty_clipboard_is_empty_again_and_a_new_copy_is_left_alone() {
+    let mut desktop = Desktop::new(Mode::Normal);
+    let mut other = desktop.neighbour();
+    let text = |text: &str| Some(Clip::Text(text.into()));
+    assert!(keep(&mut desktop, &mut other).is_empty());
+    desktop.client.clipboard_set(text("pasted")).unwrap();
+    desktop.client.clipboard_restore().unwrap();
+    desktop.sync();
+    assert_eq!(paste(&mut other, &mut desktop), None);
+
+    keep(&mut desktop, &mut other);
+    desktop.client.clipboard_set(text("pasted")).unwrap();
+    desktop.sync();
+    assert!(desktop.client.clipboard_fetches().is_some());
+    other.client.clipboard_set(text("theirs")).unwrap();
+    other.sync();
+    desktop.sync();
+    assert_eq!(desktop.client.clipboard_fetches(), None);
+    desktop.client.clipboard_restore().unwrap();
+    assert_eq!(paste(&mut desktop, &mut other), text("theirs"));
 }
 
 #[test]

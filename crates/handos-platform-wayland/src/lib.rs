@@ -199,7 +199,20 @@ impl System for Wayland {
             .inspect_err(|_| self.replies.cancel(id))
     }
     fn clipboard_set(&mut self, clip: Option<Clip>) -> Result<(), PlatformError> {
-        self.clipboard.set(clip, &self.qh)
+        let content = clip.map(clipboard::Content::Own);
+        self.clipboard.set(content, &self.qh)
+    }
+    fn clipboard_keep(&mut self, token: u64) -> Result<(), PlatformError> {
+        let id = self.replies.start(token)?;
+        self.clipboard
+            .keep(id, self.replies.sender.clone())
+            .inspect_err(|_| self.replies.cancel(id))
+    }
+    fn clipboard_restore(&mut self) -> Result<(), PlatformError> {
+        self.clipboard.restore(&self.qh)
+    }
+    fn clipboard_fetches(&self) -> Option<u64> {
+        self.clipboard.fetches()
     }
     fn take_replies(&mut self) -> Vec<(u64, Answer)> {
         self.replies
@@ -290,14 +303,8 @@ impl OutputHandler for Wayland {
         let Some(info) = self.output_info(id, &wl) else {
             return;
         };
-        if info.scale.fract() != 0.0 {
-            tracing::warn!(
-                output = info.name,
-                scale = info.scale,
-                "fractional output scale is untested"
-            );
-        }
-        tracing::info!(output = info.name, rect = ?info.logical_rect, "output added");
+        let (rect, scale) = (info.logical_rect, info.scale);
+        tracing::info!(output = info.name, ?rect, scale, "output added");
         self.outputs.push(Output {
             surface: None,
             pointer: input::OutputPointer::default(),
