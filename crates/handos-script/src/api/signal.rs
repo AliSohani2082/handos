@@ -4,11 +4,11 @@ use handos_hands::features::{Finger, pose_of};
 use handos_model::{
     ApiError, Bool, Num, Point,
     item::Follow,
-    signal::{NumNode, PointNode},
+    signal::{MAX_COST, NumNode, PointNode},
 };
 use mlua::{IntoLua, Value};
 
-use super::{Args, Raw, position};
+use super::{Args, Outcome, Raw, position};
 use crate::{
     ctx::Sample,
     sched::{Callback, Watch, Watched},
@@ -84,38 +84,39 @@ pub(super) fn register(raw: &Raw) -> mlua::Result<()> {
 
     raw.add("offset", "point:offset", |_, a| {
         let by = [a.num(1, "dx")?, a.num(2, "dy")?];
-        Ok(PointRef(a.point(0, "point")?.offset(by)))
+        point(a.point(0, "point")?.offset(by))
     })?;
     raw.add("smooth", "point:smooth", |_, a| {
-        Ok(PointRef(a.point(0, "point")?.smooth(a.seconds(1, "tau")?)))
+        point(a.point(0, "point")?.smooth(a.seconds(1, "tau")?))
     })?;
     raw.add("lerp", "h.signal.lerp", |_, a| {
         let (from, to) = (a.point(0, "a")?, a.point(1, "b")?);
-        Ok(PointRef(Point::lerp(&from, &to, a.num(2, "t")?)))
+        point(Point::lerp(&from, &to, a.num(2, "t")?))
     })?;
     raw.add("distance", "h.signal.distance", |_, a| {
-        let node = NumNode::Distance(a.point(0, "a")?, a.point(1, "b")?);
-        Ok(NumRef(Num::new(node)))
+        number(Num::new(NumNode::Distance(
+            a.point(0, "a")?,
+            a.point(1, "b")?,
+        )))
     })?;
     raw.add("angle", "h.signal.angle", |_, a| {
-        let node = NumNode::Angle(a.point(0, "a")?, a.point(1, "b")?);
-        Ok(NumRef(Num::new(node)))
+        number(Num::new(NumNode::Angle(a.point(0, "a")?, a.point(1, "b")?)))
     })?;
 
     raw.add("constant", "h.signal.constant", |_, a| {
         Ok(NumRef(Num::constant(a.number(0, "value")?)))
     })?;
     raw.add("scale", "number:scale", |_, a| {
-        Ok(NumRef(a.num(0, "number")?.scale(a.number(1, "k")?)))
+        number(a.num(0, "number")?.scale(a.number(1, "k")?))
     })?;
     raw.add("clamp", "number:clamp", |_, a| {
         let (lo, hi) = (a.number(1, "lo")?, a.number(2, "hi")?);
-        Ok(NumRef(a.num(0, "number")?.clamp(lo, hi)))
+        number(a.num(0, "number")?.clamp(lo, hi))
     })?;
     raw.add("remap", "number:remap", |_, a| {
         let from = [a.number(1, "from_a")?, a.number(2, "from_b")?];
         let to = [a.number(3, "to_a")?, a.number(4, "to_b")?];
-        Ok(NumRef(a.num(0, "number")?.remap(from, to)))
+        number(a.num(0, "number")?.remap(from, to))
     })?;
     raw.add("spring", "h.signal.spring", |_, a| {
         let target = a.num(0, "target")?;
@@ -125,7 +126,7 @@ pub(super) fn register(raw: &Raw) -> mlua::Result<()> {
             .unwrap_or(Follow::DEFAULT_STIFFNESS);
         let damping = o.positive("damping")?.unwrap_or(Follow::DEFAULT_DAMPING);
         o.finish()?;
-        Ok(NumRef(target.spring(stiffness, damping)))
+        number(target.spring(stiffness, damping))
     })?;
     raw.add("timer", "h.signal.timer", |c, a| {
         Ok(NumRef(Num::new(NumNode::Timer {
@@ -171,6 +172,28 @@ pub(super) fn register(raw: &Raw) -> mlua::Result<()> {
         sched.schedule_watch(id, c.ctx.now_us.get());
         Ok(id.0 as f64)
     })
+}
+
+fn point(point: Point) -> Outcome<PointRef> {
+    affordable(point.cost())?;
+    Ok(PointRef(point))
+}
+
+fn number(num: Num) -> Outcome<NumRef> {
+    affordable(num.cost())?;
+    Ok(NumRef(num))
+}
+
+/// The host works signals out on every frame. One that a loop or a callback makes out of itself
+/// again and again would soon keep it from drawing anything else.
+fn affordable(cost: u32) -> Result<(), ApiError> {
+    if cost <= MAX_COST {
+        return Ok(());
+    }
+    Err(ApiError::invalid(format!(
+        "this signal is made of more than {MAX_COST} parts; if it is built from itself in a loop \
+         or a callback, build it once and keep it"
+    )))
 }
 
 fn joint_number(value: &Value) -> Option<usize> {

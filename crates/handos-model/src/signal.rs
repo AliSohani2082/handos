@@ -21,8 +21,9 @@ use handos_hands::{Role, features::Finger, identity::index};
 
 use crate::{Id, P2, Snapshot};
 
-/// Springs are integrated in steps of this length, whatever the frame rate.
-const SPRING_STEP_S: f32 = 1.0 / 120.0;
+/// Signals are evaluated on every frame, so scripts may not build one that costs more than this
+/// ([`Point::cost`]). Whatever moves with a hand needs a dozen.
+pub const MAX_COST: u32 = 256;
 /// A pause longer than this (sleep, a stalled output) does not replay the missed motion.
 const MAX_ADVANCE_S: f32 = 0.25;
 /// State that no evaluation touched for this long is forgotten.
@@ -53,7 +54,10 @@ impl Cell {
 }
 
 #[derive(Clone, Debug)]
-pub struct Point(Arc<PointNode>);
+pub struct Point {
+    node: Arc<PointNode>,
+    cost: u32,
+}
 
 #[derive(Debug)]
 pub enum PointNode {
@@ -88,7 +92,30 @@ pub enum PointNode {
 
 impl Point {
     pub fn new(node: PointNode) -> Self {
-        Self(Arc::new(node))
+        let parts = match &node {
+            PointNode::Fixed(_)
+            | PointNode::Output { .. }
+            | PointNode::Joint(..)
+            | PointNode::Palm(_)
+            | PointNode::Aim(_)
+            | PointNode::Pinch(..)
+            | PointNode::Align(..)
+            | PointNode::Pointer
+            | PointNode::Item(_) => 0,
+            PointNode::Lerp(a, b, t) => sum([a.cost, b.cost, t.cost]),
+            PointNode::Offset(p, [x, y]) => sum([p.cost, x.cost, y.cost]),
+            PointNode::Smooth { of, .. } => of.cost,
+        };
+        Self {
+            node: Arc::new(node),
+            cost: parts.saturating_add(1),
+        }
+    }
+
+    /// How many nodes one evaluation visits. A part used twice counts twice: `lerp(p, p, 0.5)`
+    /// costs twice what `p` does, so thirty of them on top of each other would take minutes.
+    pub fn cost(&self) -> u32 {
+        self.cost
     }
 
     pub fn fixed(at: P2) -> Self {
@@ -96,7 +123,7 @@ impl Point {
     }
 
     pub fn node(&self) -> &PointNode {
-        &self.0
+        &self.node
     }
 
     pub fn offset(&self, by: [Num; 2]) -> Self {
@@ -151,7 +178,10 @@ impl Point {
 }
 
 #[derive(Clone, Debug)]
-pub struct Num(Arc<NumNode>);
+pub struct Num {
+    node: Arc<NumNode>,
+    cost: u32,
+}
 
 #[derive(Debug)]
 pub enum NumNode {
@@ -192,7 +222,29 @@ pub enum NumNode {
 
 impl Num {
     pub fn new(node: NumNode) -> Self {
-        Self(Arc::new(node))
+        let parts = match &node {
+            NumNode::Const(_)
+            | NumNode::Pinch(..)
+            | NumNode::Extension(..)
+            | NumNode::Facing(_)
+            | NumNode::Roll(_)
+            | NumNode::Quality(_)
+            | NumNode::Timer { .. }
+            | NumNode::Cell(_) => 0,
+            NumNode::Distance(a, b) | NumNode::Angle(a, b) => sum([a.cost, b.cost]),
+            NumNode::Axis(p, _) => p.cost,
+            NumNode::Scale(n, _) | NumNode::Clamp(n, ..) | NumNode::Remap(n, _) => n.cost,
+            NumNode::Spring { of, .. } => of.cost,
+        };
+        Self {
+            node: Arc::new(node),
+            cost: parts.saturating_add(1),
+        }
+    }
+
+    /// Like [`Point::cost`].
+    pub fn cost(&self) -> u32 {
+        self.cost
     }
 
     pub fn constant(value: f32) -> Self {
@@ -200,7 +252,7 @@ impl Num {
     }
 
     pub fn node(&self) -> &NumNode {
-        &self.0
+        &self.node
     }
 
     /// The value, if it can never change.
@@ -271,6 +323,10 @@ pub enum Bool {
 
 fn either(a: [bool; 2], b: [bool; 2]) -> [bool; 2] {
     [a[0] || b[0], a[1] || b[1]]
+}
+
+fn sum<const N: usize>(costs: [u32; N]) -> u32 {
+    costs.into_iter().fold(0, u32::saturating_add)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -475,8 +531,8 @@ fn seconds_between(from_us: u64, to_us: u64) -> f32 {
     (to_us.saturating_sub(from_us) as f32 * 1e-6).min(MAX_ADVANCE_S)
 }
 
-/// Advances a damped spring by `dt` seconds in fixed 120 Hz sub-steps (semi-implicit Euler), so
-/// it moves the same way at any display rate.
+/// Advances a damped spring by `dt` seconds. This is the exact movement, not an approximation in
+/// small steps: it takes the same path at any display rate, and no stiffness makes it run away.
 pub fn spring_step(
     value: &mut P2,
     velocity: &mut P2,
@@ -485,14 +541,27 @@ pub fn spring_step(
     damping: f32,
     dt: f32,
 ) {
-    let steps = (dt / SPRING_STEP_S).ceil().max(1.0);
-    let h = dt / steps;
-    for _ in 0..steps as u32 {
-        for i in 0..2 {
-            let force = stiffness * (target[i] - value[i]) - damping * velocity[i];
-            velocity[i] += force * h;
-            value[i] += velocity[i] * h;
-        }
+    let (stiffness, half) = (stiffness.clamp(0.0, 1e6), damping.clamp(0.0, 1e4) / 2.0);
+    let square = stiffness - half * half;
+    let rate = square.abs().sqrt();
+    // How much of the way it had is left after `dt`, and how far a push carries it by then.
+    let (left, push) = if rate * dt < 1e-3 {
+        // Critically damped.
+        let fade = (-half * dt).exp();
+        (fade, fade * dt)
+    } else if square > 0.0 {
+        let fade = (-half * dt).exp();
+        let (sin, cos) = (rate * dt).sin_cos();
+        (fade * cos, fade * sin / rate)
+    } else {
+        let slow = (-stiffness / (half + rate) * dt).exp();
+        let fast = (-(half + rate) * dt).exp();
+        ((slow + fast) / 2.0, (slow - fast) / (2.0 * rate))
+    };
+    for i in 0..2 {
+        let (away, speed) = (value[i] - target[i], velocity[i]);
+        value[i] = target[i] + away * left + (speed + half * away) * push;
+        velocity[i] = speed * left - (half * speed + stiffness * away) * push;
     }
 }
 
@@ -600,22 +669,71 @@ mod tests {
 
     #[test]
     fn springs_do_not_depend_on_the_frame_rate() {
-        let run = |fps: u64| {
-            let (mut value, mut velocity) = ([0.0; 2], [0.0; 2]);
-            for _ in 0..fps / 10 {
+        // Swinging, just not swinging, creeping, and one so stiff that small steps would fail.
+        for (stiffness, damping) in [(220.0, 26.0), (100.0, 20.0), (20.0, 60.0), (90_000.0, 30.0)] {
+            let run = |fps: u64| {
+                let (mut value, mut velocity) = ([0.0; 2], [50.0, -300.0]);
+                for _ in 0..fps / 10 {
+                    let dt = 1.0 / fps as f32;
+                    let to = [100.0, 0.0];
+                    spring_step(&mut value, &mut velocity, to, stiffness, damping, dt);
+                }
+                value
+            };
+            for fps in [10, 30, 60, 120, 240, 1000] {
+                let (one, other) = (run(fps), run(20));
+                assert!(
+                    distance(one, other) < 0.1,
+                    "{stiffness}/{damping} at {fps}: {one:?} {other:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_spring_moves_as_its_equation_says() {
+        for (stiffness, damping) in [(220.0, 26.0), (100.0, 20.0), (20.0, 60.0)] {
+            let (mut value, mut velocity) = ([30.0, 0.0], [-200.0, 0.0]);
+            spring_step(&mut value, &mut velocity, [0.0; 2], stiffness, damping, 0.1);
+            // The same with very small steps.
+            let (mut x, mut v) = (30.0_f64, -200.0_f64);
+            for _ in 0..100_000 {
+                v += (-f64::from(stiffness) * x - f64::from(damping) * v) * 1e-6;
+                x += v * 1e-6;
+            }
+            assert!((f64::from(value[0]) - x).abs() < 0.01, "{value:?} {x}");
+            assert!((f64::from(velocity[0]) - v).abs() < 0.1, "{velocity:?} {v}");
+        }
+        // Nonsense stays finite.
+        for (stiffness, damping) in [(f32::MAX, 1.0), (1.0, f32::MAX), (0.0, 0.0)] {
+            let (mut value, mut velocity) = ([30.0, 0.0], [-200.0, 0.0]);
+            for _ in 0..100 {
                 spring_step(
                     &mut value,
                     &mut velocity,
-                    [100.0, 0.0],
-                    220.0,
-                    26.0,
-                    1.0 / fps as f32,
+                    [0.0; 2],
+                    stiffness,
+                    damping,
+                    0.25,
                 );
             }
-            value[0]
-        };
-        assert!((run(60) - run(120)).abs() < 0.5, "{} {}", run(60), run(120));
-        assert!((run(30) - run(120)).abs() < 0.5, "{} {}", run(30), run(120));
+            assert!(value[0].is_finite() && velocity[0].is_finite(), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn a_signal_knows_what_it_costs() {
+        let palm = Point::new(PointNode::Palm(Role::Right));
+        assert_eq!(palm.cost(), 1);
+        assert_eq!(palm.offset([1.0.into(), 2.0.into()]).cost(), 4);
+        let apart = Num::new(NumNode::Distance(palm.clone(), palm.smooth(0.1)));
+        assert_eq!(apart.spring(220.0, 26.0).scale(2.0).cost(), 6);
+        // Shared parts are evaluated again and again.
+        let mut point = palm;
+        for _ in 0..100 {
+            point = Point::lerp(&point, &point, 0.5.into());
+        }
+        assert_eq!(point.cost(), u32::MAX);
     }
 
     #[test]

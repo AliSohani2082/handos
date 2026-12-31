@@ -343,11 +343,11 @@ fn triggers(a: &Args, index: usize) -> Result<Vec<Trigger>, ApiError> {
 
 fn combined(parts: Vec<Trigger>, node: impl FnOnce(Vec<Trigger>) -> Node) -> Outcome<TriggerRef> {
     // The engine walks the tree on every frame, once per hand.
-    const MAX_PRIMITIVES: usize = 64;
+    const MAX_PARTS: usize = 128;
     let trigger = Trigger::new(node(parts));
-    if trigger.primitives() > MAX_PRIMITIVES {
+    if trigger.parts() > MAX_PARTS {
         return Err(ApiError::invalid(format!(
-            "a trigger may combine at most {MAX_PRIMITIVES} primitives"
+            "a trigger may be made of at most {MAX_PARTS} parts"
         ))
         .into());
     }

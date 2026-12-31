@@ -817,7 +817,7 @@ impl Item {
             return target;
         };
         let key = *self.spring.get_or_insert_with(spring_key);
-        // Within these the 120 Hz steps cannot run away, and it always comes to rest.
+        // Within these it always comes to rest.
         let stiffness = within(stiffness, 1.0, 10_000.0);
         let damping = within(damping, 1.0, 120.0);
         eval.signals

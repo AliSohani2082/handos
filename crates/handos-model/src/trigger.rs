@@ -252,6 +252,10 @@ impl Primitive {
     fn points(&self) -> Vec<&Point> {
         match self {
             Self::Near { a, b, .. } | Self::Cross { a, b, .. } => vec![a, b],
+            Self::Inside {
+                point,
+                region: Region::Circle { center, .. },
+            } => vec![point, center],
             Self::Inside { point, .. } => vec![point],
             _ => Vec::new(),
         }
@@ -462,6 +466,17 @@ impl Trigger {
         n
     }
 
+    /// How many triggers it is made of, itself and every `all`, `any`, `none` and `seq` included.
+    pub fn parts(&self) -> usize {
+        1 + match &*self.node {
+            Node::Prim { .. } => 0,
+            Node::All(parts) | Node::Any(parts) | Node::None(parts) => {
+                parts.iter().map(Self::parts).sum()
+            }
+            Node::Seq { first, then, .. } => first.parts() + then.parts(),
+        }
+    }
+
     /// A primitive outside `none` accepts either hand, so the engine runs one copy per hand.
     pub fn any_hand(&self) -> bool {
         let mut any = false;
@@ -621,7 +636,7 @@ mod tests {
             )])),
         ]));
         assert!(trigger.any_hand());
-        assert_eq!(trigger.primitives(), 3);
+        assert_eq!((trigger.primitives(), trigger.parts()), (3, 5));
         assert_eq!(
             trigger.resources(Some(Role::Right)),
             [Resource::Pinch(Role::Right, Finger::Index)]
@@ -661,6 +676,18 @@ mod tests {
         world.hands[1] = Some(test_hand(Role::Right, [400.0, 300.0]));
         let at = anchor.position(None, &world, &mut SignalState::default(), 0);
         assert_eq!(at, Some([400.0, 300.0]));
+    }
+
+    #[test]
+    fn a_circle_around_a_hand_needs_that_hand() {
+        let near_left = Trigger::primitive(Primitive::Inside {
+            point: Point::new(PointNode::Pointer),
+            region: Region::Circle {
+                center: Point::new(PointNode::Palm(Role::Left)),
+                radius: 80.0,
+            },
+        });
+        assert_eq!(near_left.needs(None), [true, false]);
     }
 
     #[test]

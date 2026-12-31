@@ -11,7 +11,7 @@ use handos_model::{HostEvent, Role, event::Phase};
 use handos_script::{Bundle, Grants, Package, bundle::USER};
 
 /// What goes wrong, and what the message has to say about it.
-const ATTACKS: [(&str, &str, &str); 26] = [
+const ATTACKS: [(&str, &str, &str); 29] = [
     (
         "endless loop",
         "while true do end",
@@ -135,6 +135,23 @@ const ATTACKS: [(&str, &str, &str); 26] = [
         "handos.flow('flood', function(p) while true do for _ = 1, 50 do \
          handos.canvas.text({ text = 'x', at = { 1, 1 } }) end p:sleep(0) end end):start()",
         "init.luau:1: invalid_argument: the canvas is full",
+    ),
+    (
+        "signal mixed with itself",
+        "local p = handos.hand.right.palm.center for _ = 1, 60 do \
+         p = handos.signal.lerp(p, p, 0.5) end handos.canvas.text({ text = 'x', at = p })",
+        "init.luau:1: invalid_argument: this signal is made of more than 256 parts",
+    ),
+    (
+        "endless chain of signals",
+        "local p = handos.hand.right.palm.center while true do p = p:offset(1, 0) end",
+        "init.luau:1: invalid_argument: this signal is made of more than 256 parts",
+    ),
+    (
+        "endlessly nested trigger",
+        "local t = handos.gesture.present({ hand = 'left' }) while true do \
+         t = handos.gesture.all({ t }) end",
+        "init.luau:1: invalid_argument: a trigger may be made of at most 128 parts",
     ),
     (
         "metamethods that wait",
