@@ -20,10 +20,15 @@ pub enum TrackerMsg {
         world: bool,
         camera: CameraInfo,
     },
+    /// Sent every second, and at once when a [`DaemonMsg::Set`] has taken effect.
     Status {
         fps: f32,
         infer_ms: f32,
         dropped: u64,
+        /// What the tracker does now. `off` says that the camera is closed: a tracker that was
+        /// told `off` and does not say so within three seconds is stopped.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<TrackerMode>,
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
@@ -40,6 +45,7 @@ pub enum TrackerMode {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DaemonMsg {
+    /// The rate the daemon wants. `off` closes the camera.
     Set {
         mode: TrackerMode,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -70,6 +76,19 @@ pub fn decode_control<T: DeserializeOwned>(packet: &[u8]) -> Result<T, ProtoErro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_status_may_say_what_the_tracker_does() {
+        let status = |packet: &[u8]| match decode_control(packet).unwrap() {
+            TrackerMsg::Status { mode, error, .. } => (mode, error),
+            other => panic!("{other:?}"),
+        };
+        let bare = b"\x02{\"type\":\"status\",\"fps\":0,\"infer_ms\":0,\"dropped\":0}";
+        assert_eq!(status(bare), (None, None));
+        let closed =
+            b"\x02{\"type\":\"status\",\"fps\":0,\"infer_ms\":0,\"dropped\":0,\"mode\":\"off\"}";
+        assert_eq!(status(closed), (Some(TrackerMode::Off), None));
+    }
 
     #[test]
     fn set_message_omits_unspecified_rate() {

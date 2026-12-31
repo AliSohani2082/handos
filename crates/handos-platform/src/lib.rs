@@ -1,10 +1,17 @@
-//! What the daemon needs from the desktop: an overlay to draw on and a pointer to drive.
-//! Keyboard, clipboard, capture and window control come in later milestones.
+//! What the daemon needs from the desktop: an overlay to draw on, a pointer and a keyboard to
+//! drive, and the clipboard, windows and pixels scripts may ask for.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
+pub mod typing;
 
+use std::{sync::Arc, time::Duration};
+
+use handos_model::{
+    command::{Clip, Window},
+    item::ImageData,
+};
 pub use handos_render::{DisplayList, Prim};
 
 /// Stable for as long as the output stays connected; never reused within one run.
@@ -37,15 +44,43 @@ pub struct OutputInfo {
 pub enum Button {
     Left,
     Right,
+    Middle,
 }
 
-/// What a backend can do, reported by `handos doctor` and checked at startup.
+/// What a backend can do, reported by `handos doctor` and checked at startup. Scripts ask for
+/// them by name (`h.backend.supports`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Features {
     /// Pointer motion can be placed at absolute coordinates on a chosen output.
     pub pointer_absolute: bool,
     /// Click-through surfaces above every window are available.
     pub overlay: bool,
+    /// Any Unicode text can be typed.
+    pub keyboard_unicode: bool,
+    pub clipboard: bool,
+    pub capture_region: bool,
+    /// Windows can be listed with their positions.
+    pub windows_geometry: bool,
+    pub windows_focus: bool,
+}
+
+impl Features {
+    /// The names scripts and `doctor` use, with whether this backend has each.
+    pub fn names(&self) -> [(&'static str, bool); 7] {
+        [
+            ("overlay", self.overlay),
+            ("pointer.absolute", self.pointer_absolute),
+            ("keyboard.unicode", self.keyboard_unicode),
+            ("clipboard", self.clipboard),
+            ("capture.region", self.capture_region),
+            ("windows.geometry", self.windows_geometry),
+            ("windows.focus", self.windows_focus),
+        ]
+    }
+
+    pub fn supports(&self, name: &str) -> bool {
+        self.names().contains(&(name, true))
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -56,6 +91,8 @@ pub enum PlatformError {
     Unsupported(&'static str),
     #[error("GPU error: {0}")]
     Gpu(String),
+    #[error("X11 error: {0}")]
+    X11(String),
     #[error("Wayland error: {0}")]
     Wayland(String),
 }
@@ -73,8 +110,8 @@ pub trait Input {
     /// Moves the pointer to `(x, y)` in `output`'s logical pixels.
     fn pointer_abs(&mut self, output: OutputId, x: f64, y: f64);
     fn button(&mut self, btn: Button, pressed: bool);
-    /// Vertical scroll in logical pixels; positive moves the content up.
-    fn axis(&mut self, dy: f64);
+    /// Scroll in logical pixels; positive moves the content left and up.
+    fn axis(&mut self, dx: f64, dy: f64);
     /// Ends a finger scroll so the compositor can start kinetic scrolling.
     fn axis_stop(&mut self);
     /// Sends queued requests now. Shutdown paths call it after releasing buttons, because no
@@ -82,9 +119,96 @@ pub trait Input {
     fn flush(&mut self) -> Result<(), PlatformError> {
         Ok(())
     }
+
+    /// Maximum distinct text keysyms to prepare in one map, if the display borrows keys.
+    fn text_keymap_capacity(&self) -> Option<usize> {
+        None
+    }
+
+    /// Gives the virtual keyboard an XKB keymap; the key codes that follow refer to it. Says
+    /// how long the display needs before it can take them.
+    fn keymap(&mut self, _map: &typing::Keymap) -> Result<Duration, PlatformError> {
+        Err(PlatformError::Unsupported("a virtual keyboard"))
+    }
+    /// Presses or releases a key by evdev code. Ignored without a keymap.
+    fn key(&mut self, _code: u32, _pressed: bool) {}
+    /// Tells applications which modifiers are down (XKB real-modifier bits), as a physical
+    /// keyboard does beside the key events.
+    fn modifiers(&mut self, _depressed: u32) {}
 }
 
-/// A backend that both draws and drives the pointer, which is what the daemon holds.
-pub trait Desktop: Overlay + Input {}
+/// The clipboard, the windows and the pixels on screen. Answers that come from another client
+/// or from the compositor arrive later, through [`System::take_replies`], under the caller's
+/// `token`.
+pub trait System {
+    fn features(&self) -> Features {
+        Features::default()
+    }
 
-impl<T: Overlay + Input> Desktop for T {}
+    fn clipboard_get(&mut self, _token: u64) -> Result<(), PlatformError> {
+        Err(PlatformError::Unsupported("the clipboard"))
+    }
+    /// `None` empties it.
+    fn clipboard_set(&mut self, _clip: Option<Clip>) -> Result<(), PlatformError> {
+        Err(PlatformError::Unsupported("the clipboard"))
+    }
+    /// Captures `rect` (logical pixels within `output`), or all of the output. Whatever the
+    /// overlay shows at that moment is in the picture; the caller clears it first.
+    fn capture(
+        &mut self,
+        _token: u64,
+        _output: OutputId,
+        _rect: Option<Rect>,
+    ) -> Result<(), PlatformError> {
+        Err(PlatformError::Unsupported("screen capture"))
+    }
+    /// The open windows, the frontmost first; `rect` in compositor layout coordinates.
+    fn windows(&mut self) -> Result<Vec<Window>, PlatformError> {
+        Err(PlatformError::Unsupported("window queries"))
+    }
+    fn focus(&mut self, _window: &str) -> Result<(), PlatformError> {
+        Err(PlatformError::Unsupported("window focus"))
+    }
+    /// The name of the output with the keyboard focus, if the compositor tells.
+    fn focused_output(&self) -> Option<String> {
+        None
+    }
+    /// Answers that arrived since the last call. The daemon asks after every dispatch.
+    fn take_replies(&mut self) -> Vec<(u64, Result<SystemReply, PlatformError>)> {
+        Vec::new()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum SystemReply {
+    Clipboard(Option<Clip>),
+    Capture(Arc<ImageData>),
+}
+
+/// A whole backend, which is what the daemon holds.
+pub trait Desktop: Overlay + Input + System {}
+
+impl<T: Overlay + Input + System> Desktop for T {}
+
+/// A desktop without a screen: nothing is drawn or sent.
+#[derive(Debug, Default)]
+pub struct Headless;
+
+impl Overlay for Headless {
+    fn outputs(&self) -> Vec<OutputInfo> {
+        Vec::new()
+    }
+    fn draw(&mut self, output: OutputId, _: &DisplayList) -> Result<(), PlatformError> {
+        Err(PlatformError::UnknownOutput(output))
+    }
+    fn clear(&mut self, _: OutputId) {}
+}
+
+impl Input for Headless {
+    fn pointer_abs(&mut self, _: OutputId, _: f64, _: f64) {}
+    fn button(&mut self, _: Button, _: bool) {}
+    fn axis(&mut self, _: f64, _: f64) {}
+    fn axis_stop(&mut self) {}
+}
+
+impl System for Headless {}

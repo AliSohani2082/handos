@@ -12,3 +12,5 @@ __pycache__/
 /graphify-out/
 # orchestrator notes for Ali, local only
 /ali-instructions.md
+# Films of `tools/recorder`: they show the person in front of the camera.
+/recordings/

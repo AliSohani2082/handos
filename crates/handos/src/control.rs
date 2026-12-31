@@ -32,6 +32,8 @@ const MAX_PENDING: usize = 1024 * 1024;
 pub struct RpcError {
     pub code: i64,
     pub message: String,
+    /// More about the error, for programs: where a script failed to load, for example.
+    pub data: Option<Value>,
 }
 
 impl RpcError {
@@ -39,6 +41,7 @@ impl RpcError {
         Self {
             code,
             message: message.into(),
+            data: None,
         }
     }
 
@@ -90,11 +93,13 @@ pub fn parse(line: &[u8]) -> Result<Request, (Value, RpcError)> {
 pub fn response(id: &Value, result: Result<Value, RpcError>) -> Vec<u8> {
     let message = match result {
         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-        Err(error) => json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "error": { "code": error.code, "message": error.message },
-        }),
+        Err(error) => {
+            let mut body = json!({ "code": error.code, "message": error.message });
+            if let Some(data) = error.data {
+                body["data"] = data;
+            }
+            json!({ "jsonrpc": "2.0", "id": id, "error": body })
+        }
     };
     line(&message)
 }

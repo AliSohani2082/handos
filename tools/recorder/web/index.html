@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width" />
+		<title>handOs: record your hands</title>
+		<link rel="icon" href="data:," />
+		<link rel="stylesheet" href="style.css" />
+		<script type="module" src="app.js"></script>
+	</head>
+	<body>
+		<header>
+			<div>
+				<h1 id="title">handOs</h1>
+				<p id="about"></p>
+			</div>
+			<p id="camera"></p>
+		</header>
+		<main>
+			<section id="stage">
+				<div id="picture">
+					<video id="live" autoplay muted playsinline></video>
+					<video id="take" muted playsinline hidden></video>
+					<canvas id="figure"></canvas>
+					<div id="count" aria-live="assertive"></div>
+					<div id="badge"></div>
+					<div id="notice" role="alert" hidden></div>
+				</div>
+			</section>
+			<nav aria-label="Scenes">
+				<p id="progress"></p>
+				<ol id="scenes"></ol>
+			</nav>
+		</main>
+		<footer>
+			<div id="words">
+				<p id="now"></p>
+				<p id="next"></p>
+			</div>
+			<div id="timeline"><div id="done"></div></div>
+			<div id="keys"></div>
+		</footer>
+		<dialog id="help">
+			<h2>How it works</h2>
+			<ol>
+				<li>Sit so that your head and shoulders fill the grey figure.</li>
+				<li>Watch the scene once. It repeats until you are ready.</li>
+				<li>Press <kbd>Space</kbd>. After 3, 2, 1 do what the coloured hands do, where and when they do it.</li>
+				<li>Pinch, shake and swipe as quickly as they do. A lower speed only gives you more time in between.</li>
+				<li>Look at your take. <kbd>Enter</kbd> submits it, <kbd>R</kbd> does it again.</li>
+			</ol>
+			<p>Small mistakes are fine, handOs has to cope with them. Start over only if you lost the thread.</p>
+			<p>Dots show where a hand goes next. A white ring closes when two fingers should touch. If you see fingernails, show the back of your hand.</p>
+			<div id="all-keys"></div>
+			<p class="quiet">Any key closes this.</p>
+		</dialog>
+	</body>
+</html>

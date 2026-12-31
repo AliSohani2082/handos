@@ -88,7 +88,7 @@ fn slow_short_and_diagonal_movements_are_not_swipes() {
 }
 
 #[test]
-fn a_shake_takes_three_reversals_along_its_axis_and_then_counts_afresh() {
+fn a_shake_takes_three_turns_along_its_axis_and_is_one_however_long_it_lasts() {
     for dt in STEPS {
         let mut r = Rig::new(dt);
         r.wait(1, shake(None));
@@ -96,11 +96,15 @@ fn a_shake_takes_three_reversals_along_its_axis_and_then_counts_afresh() {
         r.wait(3, shake(Some(1)));
         let ends = [[0.0, 0.0], [0.6, 0.05]];
         show(&mut r, ends[0]);
-        let mut fired = vec![];
-        for leg in 0..8 {
-            fired.push(glide(&mut r, ends[leg % 2], ends[(leg + 1) % 2], 133_340).len());
+        for _ in 0..2 {
+            let mut fired = vec![];
+            for leg in 0..12 {
+                fired.push(glide(&mut r, ends[leg % 2], ends[(leg + 1) % 2], 133_340).len());
+            }
+            assert_eq!(fired, [0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]);
+            // The next one begins when the hand has come to rest.
+            assert!(glide(&mut r, ends[0], ends[0], 800_000).is_empty());
         }
-        assert_eq!(fired, [0, 0, 0, 2, 0, 0, 0, 2]);
         for (reach, us) in [(0.3, 133_340), (0.6, 400_000)] {
             let mut r = Rig::new(dt);
             r.wait(1, shake(None));

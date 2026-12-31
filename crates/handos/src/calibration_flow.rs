@@ -10,7 +10,7 @@
 use handos_gesture::aim::fingertips;
 use handos_hands::{
     HandState, Quality, Role,
-    features::{Finger, PinchSpace, pinch_distance},
+    features::{Finger, PinchSpace, hu_screen, pinch_distance},
 };
 use handos_platform::{DisplayList, Prim};
 use handos_render::{
@@ -18,10 +18,7 @@ use handos_render::{
     text::{text, text_centered, text_width, wrap},
 };
 
-use crate::{
-    calibration::{Calibration, MIN_PINCH_SPAN_HU, Rejected, Samples, mean_stddev},
-    pipeline::palm_speed,
-};
+use crate::calibration::{Calibration, MIN_PINCH_SPAN_HU, Rejected, Samples, mean_stddev};
 
 /// A hand slower than this (hand units per second) counts as still. A hand resting between
 /// clicks in `traces/click-good.htrace` measures a median 0.12 and a 75th percentile 0.23.
@@ -36,6 +33,21 @@ const OPEN_MIN_HU: f32 = 0.45;
 const CLOSED_FRACTION: f32 = 0.45;
 /// "Got it" stays on screen this long before the next step.
 const PAUSE_US: u64 = 700_000;
+
+const PALM: [usize; 5] = [0, 5, 9, 13, 17];
+
+/// Palm speed in hand units per second, from the filter's velocity.
+fn palm_speed(hand: &HandState) -> f32 {
+    let unit = hu_screen(&hand.image);
+    if unit <= 1e-6 {
+        return 0.0;
+    }
+    let [vx, vy] = PALM.iter().fold([0.0, 0.0], |[x, y], &i| {
+        [x + hand.velocity[i][0], y + hand.velocity[i][1]]
+    });
+    let n = PALM.len() as f32;
+    (vx / n).hypot(vy / n) / unit
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {

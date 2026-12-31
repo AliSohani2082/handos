@@ -54,6 +54,9 @@ pub struct HandView {
     pub camera: [P2; 21],
     /// Picture heights per hand unit.
     pub camera_hu: f32,
+    /// The palm in the picture as the camera saw it, before the filter. That holds a resting hand
+    /// still, but at 15 pictures a second it takes more than half of a quick shake away.
+    pub seen_palm: P2,
 }
 
 impl HandView {
@@ -67,7 +70,10 @@ impl HandView {
         model: &PinchModel,
     ) -> Self {
         let joints: [P2; 21] = std::array::from_fn(|i| map([points[i][0], points[i][1]]));
-        let camera: [P2; 21] = std::array::from_fn(|i| [points[i][0] * hand.aspect, points[i][1]]);
+        let picture = |points: &Landmarks| -> [P2; 21] {
+            std::array::from_fn(|i| [points[i][0] * hand.aspect, points[i][1]])
+        };
+        let camera = picture(points);
         let up = sub(joints[9], joints[0]);
         Self {
             role: hand.role,
@@ -87,6 +93,7 @@ impl HandView {
             palm_velocity: [0.0; 2],
             align: align(&camera, hand.role),
             camera_hu: hand_unit(&camera).max(1e-6),
+            seen_palm: palm_of(&picture(&hand.raw.0)),
             joints,
             camera,
         }

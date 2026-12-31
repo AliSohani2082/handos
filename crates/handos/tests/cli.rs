@@ -214,7 +214,11 @@ fn a_bad_settings_file_stops_the_daemon_with_the_offending_line() {
         "--headless",
     ]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(text(&out.stderr).contains("M2"), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("memory_mb"),
+        "{}",
+        text(&out.stderr)
+    );
 }
 
 #[test]

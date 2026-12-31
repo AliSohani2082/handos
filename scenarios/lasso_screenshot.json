@@ -1,0 +1,47 @@
+{
+	"title": "Lasso a picture",
+	"about": "Draw a loop around a part of the screen and carry the picture of it away.",
+	"script": "../examples/lasso_screenshot.luau",
+	"steps": [
+		{ "t": 0.0, "say": "Show your right palm" },
+		{ "t": 1.0, "say": "Make a peace sign to start drawing" },
+		{ "t": 2.2, "say": "Pinch and draw a loop, back to where it began" },
+		{ "t": 5.0, "say": "Another peace sign ends drawing" },
+		{ "t": 6.4, "say": "Pinch the picture and carry it to the left" }
+	],
+	"expect": [
+		"mode default",
+		"mode draw",
+		"says a picture of *",
+		"mode default"
+	],
+	"right": [
+		{ "t": 0.0, "at": [0.60, 0.60], "size": 0.16 },
+		{ "t": 0.9 },
+		{ "t": 1.1, "pose": "peace" },
+		{ "t": 1.9 },
+		{ "t": 2.3, "tip": [0.60, 0.30], "pose": "ready" },
+		{ "t": 2.5, "tip": [0.60, 0.30], "pose": "pinch" },
+		{ "t": 2.6, "tip": [0.60, 0.30] },
+		{ "t": 2.85, "tip": [0.53, 0.344] },
+		{ "t": 3.1, "tip": [0.50, 0.45] },
+		{ "t": 3.35, "tip": [0.53, 0.556] },
+		{ "t": 3.6, "tip": [0.60, 0.60] },
+		{ "t": 3.85, "tip": [0.67, 0.556] },
+		{ "t": 4.1, "tip": [0.70, 0.45] },
+		{ "t": 4.35, "tip": [0.67, 0.344] },
+		{ "t": 4.6, "tip": [0.60, 0.30] },
+		{ "t": 4.7 },
+		{ "t": 4.9, "tip": [0.60, 0.30], "pose": "ready" },
+		{ "t": 5.3, "at": [0.60, 0.60], "pose": "peace" },
+		{ "t": 6.2 },
+		{ "t": 6.7, "tip": [0.60, 0.45], "pose": "ready" },
+		{ "t": 6.9, "tip": [0.60, 0.45], "pose": "pinch" },
+		{ "t": 7.1 },
+		{ "t": 7.9, "tip": [0.25, 0.50] },
+		{ "t": 8.1 },
+		{ "t": 8.3, "tip": [0.25, 0.50], "pose": "ready" },
+		{ "t": 9.2, "at": [0.55, 0.65], "pose": "open" },
+		{ "t": 9.6 }
+	]
+}

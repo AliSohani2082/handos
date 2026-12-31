@@ -1,15 +1,17 @@
-//! `handos.yaml`, the M1 subset (Task D1).
+//! The settings the daemon and the command line read from `handos.yaml`.
 //!
 //! Parsing is strict: unknown keys, YAML 1.1 booleans (`yes`/`no`), duplicate keys, anchors,
-//! merge keys and custom tags are all errors, so a typo is never silently ignored. Keys that
-//! belong to later milestones are rejected with a message naming the milestone.
+//! merge keys and custom tags are all errors, so a typo is never silently ignored.
 
 use std::{
+    collections::BTreeMap,
     fmt, io,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use handos_hands::{Role, one_euro};
+use handos_host::Target;
 use serde::{Deserialize, Deserializer, de};
 
 #[derive(Debug, thiserror::Error)]
@@ -50,14 +52,13 @@ pub struct Settings {
     pub pointer: PointerSettings,
     pub clutch: ClutchSettings,
     pub control: ControlSettings,
-    #[serde(deserialize_with = "later::<M2Limits, _>")]
-    limits: Option<()>,
-    #[serde(deserialize_with = "later::<M2Permissions, _>")]
-    permissions: Option<()>,
-    #[serde(deserialize_with = "later::<M4Providers, _>")]
-    providers: Option<()>,
-    #[serde(deserialize_with = "later::<M5Packages, _>")]
-    packages: Option<()>,
+    pub limits: LimitSettings,
+    pub permissions: PermissionSettings,
+    pub audio: AudioSettings,
+    pub providers: BTreeMap<String, ProviderSettings>,
+    /// Read in the order written, which is also the order scripts load.
+    #[serde(deserialize_with = "ordered_packages")]
+    pub packages: Vec<(String, PackageSettings)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -193,27 +194,6 @@ impl Default for MappingSettings {
     }
 }
 
-/// `active-output` (focused at wake), `all-outputs` (the layout's bounding box) or a name.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub enum Target {
-    #[default]
-    ActiveOutput,
-    AllOutputs,
-    Named(String),
-}
-
-impl<'de> Deserialize<'de> for Target {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let name = String::deserialize(d)?;
-        Ok(match name.as_str() {
-            "active-output" => Self::ActiveOutput,
-            "all-outputs" => Self::AllOutputs,
-            "" => return Err(de::Error::custom("mapping.target must not be empty")),
-            _ => Self::Named(name),
-        })
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct PointerSettings {
@@ -270,44 +250,141 @@ impl Wake {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct ControlSettings {
-    /// Accepted for forward compatibility; `eval` arrives with scripting in M2.
+    /// Allow scripts.eval from the user's control socket.
     pub eval: bool,
 }
 
-trait Milestone {
-    const KEY: &'static str;
-    const WHEN: &'static str;
-}
-struct M2Limits;
-impl Milestone for M2Limits {
-    const KEY: &'static str = "limits";
-    const WHEN: &'static str = "M2 (scripting)";
-}
-struct M2Permissions;
-impl Milestone for M2Permissions {
-    const KEY: &'static str = "permissions";
-    const WHEN: &'static str = "M2 (scripting)";
-}
-struct M4Providers;
-impl Milestone for M4Providers {
-    const KEY: &'static str = "providers";
-    const WHEN: &'static str = "M4 (flows and providers)";
-}
-struct M5Packages;
-impl Milestone for M5Packages {
-    const KEY: &'static str = "packages";
-    const WHEN: &'static str = "M5 (packages)";
+impl Default for ControlSettings {
+    fn default() -> Self {
+        Self { eval: true }
+    }
 }
 
-fn later<'de, M: Milestone, D: Deserializer<'de>>(_: D) -> Result<Option<()>, D::Error> {
-    Err(de::Error::custom(format!(
-        "`{}` is not supported yet: it arrives in {}; remove it from handos.yaml",
-        M::KEY,
-        M::WHEN
-    )))
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LimitSettings {
+    pub vm_memory_mib: usize,
+    pub turn_soft_ms: f32,
+    pub turn_hard_ms: f32,
+}
+
+impl Default for LimitSettings {
+    fn default() -> Self {
+        Self {
+            vm_memory_mib: 64,
+            turn_soft_ms: 2.0,
+            turn_hard_ms: 50.0,
+        }
+    }
+}
+
+macro_rules! permissions {
+    ($($field:ident: $family:literal = $default:literal),+ $(,)?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+        #[serde(deny_unknown_fields, default)]
+        pub struct PermissionSettings {
+            $(pub $field: bool,)+
+        }
+
+        impl Default for PermissionSettings {
+            fn default() -> Self {
+                Self { $($field: $default,)+ }
+            }
+        }
+
+        impl PermissionSettings {
+            fn ceilings(self) -> handos_script::Ceilings {
+                handos_script::Ceilings::deny(
+                    [$(($family, self.$field)),+]
+                        .into_iter()
+                        .filter_map(|(family, enabled)| (!enabled).then_some(family)),
+                )
+            }
+        }
+    };
+}
+
+permissions! {
+    input_pointer: "input.pointer" = true,
+    input_keyboard: "input.keyboard" = true,
+    clipboard_read: "clipboard.read" = true,
+    clipboard_write: "clipboard.write" = true,
+    screen_capture: "screen.capture" = true,
+    windows_read: "windows.read" = true,
+    windows_focus: "windows.focus" = true,
+    audio_record: "audio.record" = true,
+    audio_play: "audio.play" = true,
+    control: "control" = true,
+    net: "net" = true,
+    provider: "provider" = true,
+    secret: "secret" = true,
+    fs_read: "fs.read" = true,
+    process_spawn: "process.spawn" = false,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct AudioSettings {
+    pub max_seconds: u64,
+    pub sound: bool,
+}
+
+impl Default for AudioSettings {
+    fn default() -> Self {
+        Self {
+            max_seconds: 60,
+            sound: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderSettings {
+    pub command: Vec<String>,
+    #[serde(default)]
+    pub secrets: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackageSettings {
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rev: Option<String>,
+    #[serde(default)]
+    pub allow: Vec<String>,
+    #[serde(default = "enabled")]
+    pub enabled: bool,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+fn ordered_packages<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<(String, PackageSettings)>, D::Error> {
+    struct Visitor;
+    impl<'de> de::Visitor<'de> for Visitor {
+        type Value = Vec<(String, PackageSettings)>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a mapping of package names to settings")
+        }
+
+        fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut packages = Vec::new();
+            while let Some(entry) = map.next_entry()? {
+                packages.push(entry);
+            }
+            Ok(packages)
+        }
+    }
+    d.deserialize_map(Visitor)
 }
 
 impl Settings {
@@ -341,6 +418,65 @@ impl Settings {
                 message,
             })?;
         Ok(settings)
+    }
+
+    pub fn limits(&self) -> handos_script::Limits {
+        handos_script::Limits {
+            memory: self.limits.vm_memory_mib << 20,
+            soft_ms: self.limits.turn_soft_ms,
+            hard_ms: self.limits.turn_hard_ms,
+        }
+    }
+
+    pub fn ceilings(&self) -> handos_script::Ceilings {
+        self.permissions.ceilings()
+    }
+
+    pub fn services(&self, paths: &crate::paths::Paths) -> handos_services::Config {
+        handos_services::Config {
+            store_dir: paths.state_dir.join("store"),
+            blob_dir: paths.runtime_dir.join("blobs"),
+            secrets_file: paths.config_dir.join("secrets.yaml"),
+            providers: self
+                .providers
+                .iter()
+                .map(|(name, provider)| {
+                    (
+                        name.clone(),
+                        handos_services::Provider {
+                            command: provider.command.clone(),
+                            secrets: provider.secrets.clone(),
+                        },
+                    )
+                })
+                .collect(),
+            audio_max: Duration::from_secs(self.audio.max_seconds),
+            sound: self.audio.sound,
+        }
+    }
+
+    /// The settings scripts read as `h.config`.
+    pub fn script_config(&self) -> serde_json::Value {
+        let hand = match self.pointer.hand {
+            Hand::Left => "left",
+            Hand::Right => "right",
+        };
+        let wake = match self.clutch.wake {
+            Wake::Gesture => "gesture",
+            Wake::Hotkey => "hotkey",
+            Wake::Both => "both",
+        };
+        serde_json::json!({
+            "pointer": { "hand": hand, "scroll_gain": f64::from(self.pointer.scroll_gain) },
+            "clutch": { "wake": wake },
+        })
+    }
+
+    pub fn package(&self, name: &str) -> Option<&PackageSettings> {
+        self.packages
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, config)| config)
     }
 
     fn validate(&self) -> Result<(), String> {
@@ -390,6 +526,41 @@ impl Settings {
             return Err(format!(
                 "pointer.scroll_gain must be non-zero and within ±20, got {g}"
             ));
+        }
+        let limits = self.limits;
+        if !(8..=1024).contains(&limits.vm_memory_mib) {
+            return Err("limits.vm_memory_mib must be in 8..=1024".into());
+        }
+        if !(limits.turn_soft_ms > 0.0
+            && limits.turn_soft_ms <= limits.turn_hard_ms
+            && limits.turn_hard_ms <= 1000.0)
+        {
+            return Err("limits must have 0 < turn_soft_ms <= turn_hard_ms <= 1000".into());
+        }
+        if !(1..=3600).contains(&self.audio.max_seconds) {
+            return Err("audio.max_seconds must be in 1..=3600".into());
+        }
+        for (name, provider) in &self.providers {
+            if provider.command.first().is_none_or(String::is_empty) {
+                return Err(format!("providers.{name}.command must name a program"));
+            }
+        }
+        for (name, package) in &self.packages {
+            if !crate::packages::valid_name(name) {
+                return Err(format!(
+                    "packages: invalid package name {name:?} (use 1–64 lowercase letters, digits or hyphens; init is reserved)"
+                ));
+            }
+            if package.source.is_empty() {
+                return Err(format!("packages.{name}.source must not be empty"));
+            }
+            if let Some(cap) = package
+                .allow
+                .iter()
+                .find(|cap| !handos_script::caps::is_known(cap))
+            {
+                return Err(format!("packages.{name}.allow: unknown capability {cap:?}"));
+            }
         }
         Ok(())
     }
@@ -499,10 +670,43 @@ mod tests {
     }
 
     #[test]
-    fn later_milestone_keys_name_their_milestone() {
-        assert!(error("limits: {memory_mb: 64}\n").contains("M2"));
-        assert!(error("providers: []\n").contains("M4"));
-        assert!(error("packages: []\n").contains("M5"));
+    fn scripting_settings_keep_package_order_and_defaults() {
+        let s = parse("packages: { zed: {source: z}, abe: {source: a, enabled: false} }").unwrap();
+        assert_eq!(
+            s.packages
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            ["zed", "abe"]
+        );
+        assert_eq!(s.limits(), handos_script::Limits::default());
+        assert!(s.control.eval);
+        assert!(s.ceilings().allows("audio.play"));
+        assert!(!s.ceilings().allows("process.spawn:notify-send"));
+        assert!(s.package("zed").unwrap().enabled);
+        assert!(!s.package("abe").unwrap().enabled);
+        assert!(error("limits: {memory_mb: 64}").contains("memory_mb"));
+        assert!(error("limits: {vm_memory_mib: 7}").contains("vm_memory_mib"));
+        assert!(error("limits: {turn_soft_ms: 5, turn_hard_ms: 1}").contains("turn_hard_ms"));
+        assert!(error("audio: {max_seconds: 0}").contains("max_seconds"));
+        assert!(error("providers: {stt: {command: []}}").contains("providers.stt.command"));
+        assert!(error("packages: {a: {source: x}, a: {source: y}}").contains("duplicate"));
+    }
+
+    #[test]
+    fn scripts_see_the_pointer_and_clutch_settings() {
+        let s = parse("pointer: {hand: left, scroll_gain: -2}\nclutch: {wake: hotkey}").unwrap();
+        assert_eq!(
+            s.script_config(),
+            serde_json::json!({
+                "pointer": {"hand": "left", "scroll_gain": -2.0},
+                "clutch": {"wake": "hotkey"},
+            })
+        );
+        assert_eq!(
+            Settings::default().script_config()["pointer"]["hand"],
+            "right"
+        );
     }
 
     #[test]

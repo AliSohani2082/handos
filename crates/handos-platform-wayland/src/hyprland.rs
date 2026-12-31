@@ -1,4 +1,4 @@
-//! The one Hyprland query M1 needs: which monitor has focus (the `active-output` mapping target).
+//! Bounded IPC for Hyprland monitors, visible windows and focus.
 #![allow(unsafe_code, reason = "libc socket calls for the Hyprland IPC query")]
 
 use std::{
@@ -12,9 +12,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+use handos_model::command::Window;
+use handos_platform::PlatformError;
+use serde_json::Value;
+
+use crate::wayland_error;
+
 /// Hyprland answers in well under a millisecond; this only bounds a wedged compositor, because
 /// the daemon asks from its event-loop thread.
-const TIMEOUT: Duration = Duration::from_millis(200);
+pub(crate) const TIMEOUT: Duration = Duration::from_millis(200);
 
 /// The focused monitor's connector name, or `None` when not on Hyprland or the query fails
 /// (the caller falls back to the first output).
@@ -23,7 +29,7 @@ pub fn focused_monitor() -> Option<String> {
     parse_focused(&reply)
 }
 
-fn socket_path() -> Option<PathBuf> {
+pub(crate) fn socket_path() -> Option<PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
     let instance = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
     Some(
@@ -35,11 +41,13 @@ fn socket_path() -> Option<PathBuf> {
 }
 
 fn query(request: &str) -> Option<String> {
-    let path = socket_path()?;
+    query_at(&socket_path()?, request, Instant::now() + TIMEOUT)
+}
+
+fn query_at(path: &Path, request: &str, deadline: Instant) -> Option<String> {
     // One deadline for the whole exchange: connect, write and every read.
-    let deadline = Instant::now() + TIMEOUT;
     let result = (|| {
-        let mut stream = connect(&path, deadline)?;
+        let mut stream = connect(path, deadline)?;
         stream.set_write_timeout(Some(remaining(deadline)?))?;
         stream.write_all(request.as_bytes())?;
         let mut reply = Vec::new();
@@ -48,7 +56,8 @@ fn query(request: &str) -> Option<String> {
             stream.set_read_timeout(Some(remaining(deadline)?))?;
             match stream.read(&mut chunk)? {
                 0 => break,
-                n => reply.extend_from_slice(&chunk[..n]),
+                n if reply.len() + n <= 4 * 1024 * 1024 => reply.extend_from_slice(&chunk[..n]),
+                _ => return Err(io::Error::other("oversized Hyprland response")),
             }
         }
         String::from_utf8(reply).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
@@ -63,7 +72,7 @@ fn query(request: &str) -> Option<String> {
 }
 
 /// Time left before `deadline`, or `TimedOut` (a zero timeout would mean "block forever").
-fn remaining(deadline: Instant) -> io::Result<Duration> {
+pub(crate) fn remaining(deadline: Instant) -> io::Result<Duration> {
     deadline
         .checked_duration_since(Instant::now())
         .filter(|left| !left.is_zero())
@@ -72,7 +81,7 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
 
 /// Connects without blocking past `deadline`. `UnixStream::connect` has no timeout, and a
 /// wedged compositor with a full accept backlog would block the daemon's event loop.
-fn connect(path: &Path, deadline: Instant) -> io::Result<UnixStream> {
+pub(crate) fn connect(path: &Path, deadline: Instant) -> io::Result<UnixStream> {
     let bytes = path.as_os_str().as_bytes();
     // SAFETY: sockaddr_un is plain old data; all-zero is a valid value.
     let mut addr: libc::sockaddr_un = unsafe { mem::zeroed() };
@@ -205,6 +214,106 @@ fn trim_float(v: f64) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
+pub(crate) fn windows(path: &Path) -> Result<Vec<Window>, PlatformError> {
+    let end = Instant::now() + TIMEOUT;
+    let get = |request| {
+        let reply =
+            query_at(path, request, end).ok_or_else(|| wayland_error("Hyprland query failed"))?;
+        serde_json::from_str::<Value>(&reply).map_err(wayland_error)
+    };
+    visible_windows(
+        &get("j/clients")?,
+        &get("j/monitors")?,
+        &get("j/activewindow")?,
+    )
+}
+
+fn visible_windows(
+    clients: &Value,
+    monitors: &Value,
+    active: &Value,
+) -> Result<Vec<Window>, PlatformError> {
+    let monitors = monitors
+        .as_array()
+        .ok_or_else(|| wayland_error("invalid monitors"))?;
+    let clients = clients
+        .as_array()
+        .ok_or_else(|| wayland_error("invalid clients"))?;
+    let mut windows = Vec::new();
+    for client in clients {
+        if client["mapped"] != true || client["hidden"] == true {
+            continue;
+        }
+        let workspace = &client["workspace"];
+        let visible = |ws: &Value| {
+            if let Some(id) = workspace["id"].as_i64() {
+                return id != 0 && ws["id"] == id;
+            }
+            workspace["name"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty() && ws["name"] == s)
+        };
+        let Some(monitor) = monitors.iter().find(|m| {
+            m["disabled"] != true
+                && (visible(&m["activeWorkspace"]) || visible(&m["specialWorkspace"]))
+        }) else {
+            continue;
+        };
+        let Some(id) = client["address"].as_str() else {
+            continue;
+        };
+        let Some(rect) = geometry([
+            &client["at"][0],
+            &client["at"][1],
+            &client["size"][0],
+            &client["size"][1],
+        ]) else {
+            continue;
+        };
+        let window = Window {
+            id: id.into(),
+            title: client["title"].as_str().unwrap_or_default().into(),
+            app: client["class"].as_str().unwrap_or_default().into(),
+            rect,
+            output: monitor["name"].as_str().unwrap_or_default().into(),
+            focused: active["address"] == id,
+        };
+        let rank = client["focusHistoryID"].as_u64().unwrap_or(u64::MAX);
+        windows.push(((client["floating"] != true, rank), window));
+    }
+    windows.sort_by_key(|(order, _)| *order);
+    Ok(windows.into_iter().map(|(_, w)| w).collect())
+}
+
+pub(crate) fn geometry(values: [&Value; 4]) -> Option<[f32; 4]> {
+    let [x, y, w, h] = values.map(|v| v.as_i64().map(|n| n as f32));
+    let rect = [x?, y?, w?, h?];
+    (rect[2] > 0. && rect[3] > 0.).then_some(rect)
+}
+
+pub(crate) fn focus(path: &Path, id: &str) -> Result<(), PlatformError> {
+    // The address is interpolated into a Lua expression on newer compositors.
+    if !id.strip_prefix("0x").is_some_and(|s| {
+        (1..=16).contains(&s.len())
+            && s.bytes().all(|c| c.is_ascii_hexdigit())
+            && s.bytes().any(|c| c != b'0')
+    }) {
+        return Err(wayland_error("invalid Hyprland window address"));
+    }
+    let end = Instant::now() + TIMEOUT;
+    for command in [
+        format!("/dispatch focuswindow address:{id}"),
+        format!(r#"/dispatch hl.dsp.focus({{ window = "address:{id}" }})"#),
+    ] {
+        let reply = query_at(path, &command, end)
+            .ok_or_else(|| wayland_error("Hyprland dispatch failed"))?;
+        if reply.trim() == "ok" {
+            return Ok(());
+        }
+    }
+    Err(wayland_error("Hyprland rejected window focus"))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -271,5 +380,57 @@ mod tests {
         assert_eq!(parse_focused("not json"), None);
         assert_eq!(parse_focused(r#"[{"name":"DP-1","focused":false}]"#), None);
         assert_eq!(parse_focused(r#"{"name":"DP-1","focused":true}"#), None);
+    }
+    #[test]
+    fn only_visible_windows_can_win_a_hit_test() {
+        use serde_json::json;
+        let monitors = json!([{"name":"a","activeWorkspace":{"id":1}},{"name":"b","activeWorkspace":{"id":2}}]);
+        let mut clients = json!([]);
+        for (i, (mapped, hidden, workspace, floating)) in [
+            (true, false, 1, false),
+            (true, false, 2, true),
+            (false, false, 2, true),
+            (true, true, 1, true),
+            (true, false, 3, true),
+            (true, false, 1, true),
+        ]
+        .into_iter()
+        .enumerate()
+        .rev()
+        {
+            clients.as_array_mut().unwrap().push(json!({
+                "address":format!("0x{i}"),"mapped":mapped,"hidden":hidden,"workspace":{"id":workspace},
+                "floating":floating,"focusHistoryID":i,"at":[-10,40],"size":[200,100],"class":"kitty"
+            }));
+        }
+        let windows = visible_windows(&clients, &monitors, &json!({"address":"0x0"})).unwrap();
+        assert_eq!(
+            windows.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(),
+            ["0x1", "0x5", "0x0"]
+        );
+        assert_eq!(windows[0].output, "b");
+        assert!(windows[2].focused);
+    }
+
+    #[test]
+    fn focus_checks_the_reply_and_falls_back_to_lua() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("focus.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        assert!(focus(&path, "0x1; exit").is_err());
+        let server = std::thread::spawn(move || {
+            for reply in ["unknown", "ok", "unknown", "denied"] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut bytes = [0; 200];
+                let n = stream.read(&mut bytes).unwrap();
+                let s = std::str::from_utf8(&bytes[..n]).unwrap();
+                assert!(s.contains("address:0xa"));
+                assert_eq!(s.contains("hl.dsp.focus"), reply != "unknown");
+                stream.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        focus(&path, "0xa").unwrap();
+        assert!(focus(&path, "0xa").is_err());
+        server.join().unwrap();
     }
 }

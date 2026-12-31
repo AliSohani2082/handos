@@ -8,23 +8,57 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Replaces `path` with `contents` atomically, creating its directory: writes a sibling
-/// `<path>.tmp`, syncs it, renames it over `path`, then syncs the directory, so a crash leaves
-/// either the old file or the new one, never a truncated one.
-pub fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
-    let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
-    if let Some(dir) = dir {
-        fs::create_dir_all(dir)?;
+/// The directories used by one project. A custom settings file moves the config directory.
+#[derive(Clone, Debug)]
+pub struct Paths {
+    pub config_dir: PathBuf,
+    pub data_dir: PathBuf,
+    pub state_dir: PathBuf,
+    pub runtime_dir: PathBuf,
+}
+
+impl Paths {
+    pub fn for_config(config: &Path) -> io::Result<Self> {
+        let absolute = std::path::absolute(config)?;
+        let config_dir = absolute.parent().unwrap_or(Path::new("/")).to_owned();
+        let missing = |var| io::Error::other(format!("set HOME or {var}"));
+        let data_dir = data_dir().ok_or_else(|| missing("XDG_DATA_HOME"))?;
+        let state_dir = state_dir().ok_or_else(|| missing("XDG_STATE_HOME"))?;
+        let runtime_dir = runtime_dir().unwrap_or_else(|| state_dir.join("run"));
+        Ok(Self {
+            config_dir,
+            data_dir,
+            state_dir,
+            runtime_dir,
+        })
     }
-    let mut tmp_name = path.as_os_str().to_owned();
-    tmp_name.push(".tmp");
-    let tmp = PathBuf::from(tmp_name);
-    let mut file = fs::File::create(&tmp)?;
+}
+
+/// Syncs 0600 contents in a private sibling file before making them visible in one rename.
+pub fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
+    write(path, contents, true)
+}
+
+/// Like `write_atomic`, with an atomic existence check.
+pub fn write_new(path: &Path, contents: &str) -> io::Result<()> {
+    write(path, contents, false)
+}
+
+fn write(path: &Path, contents: &str, replace: bool) -> io::Result<()> {
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(dir)?;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
     file.write_all(contents.as_bytes())?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&tmp, path)?;
-    fs::File::open(dir.unwrap_or(Path::new(".")))?.sync_all()
+    file.as_file().sync_all()?;
+    if replace {
+        file.persist(path)?;
+    } else {
+        file.persist_noclobber(path)?;
+    }
+    fs::File::open(dir)?.sync_all()
 }
 
 fn xdg(var: &str, fallback: &str) -> Option<PathBuf> {

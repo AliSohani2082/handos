@@ -1,0 +1,22 @@
+[project]
+name = "handos-provider-openai"
+version = "0.1.0"
+description = "handOs provider for OpenAI-compatible chat and transcription endpoints"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+handos-provider-openai = "handos_provider_openai.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.14"]
+
+[build-system]
+requires = ["uv_build>=0.12,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

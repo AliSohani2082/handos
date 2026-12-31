@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(version, about = "Hands-free desktop pointer")]
+#[command(version, about = "Control a Linux desktop with your hands")]
 pub struct Cli {
     /// Settings file (default: ~/.config/handos/handos.yaml).
     #[arg(long, global = true)]
@@ -21,10 +21,10 @@ pub enum Command {
         /// Run this tracker program instead of `tracker.command`.
         #[arg(long)]
         tracker: Option<PathBuf>,
-        /// No Wayland: frames run through the pipeline, nothing is drawn or sent (tests, CI).
+        /// No desktop: frames run through the pipeline, nothing is drawn or sent (tests, CI).
         #[arg(long)]
         headless: bool,
-        /// Play a trace instead of starting the tracker.
+        /// Play a recording or a choreography from `scenarios/` instead of starting the tracker.
         #[arg(long)]
         replay: Option<PathBuf>,
         /// Replay speed (with --replay).
@@ -75,6 +75,109 @@ pub enum Command {
         #[command(subcommand)]
         command: TraceCommand,
     },
+    /// Write a starter script, settings and editor configuration.
+    Init {
+        /// Replace files that are there already.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Check the scripts without touching the running session.
+    Check {
+        /// A script, or a directory with an init.luau, instead of your own.
+        path: Option<PathBuf>,
+    },
+    /// Check the scripts, then make them the running ones.
+    Apply {
+        /// A script, or a directory with an init.luau, instead of your own.
+        path: Option<PathBuf>,
+        /// Apply again whenever a file changes.
+        #[arg(long)]
+        watch: bool,
+    },
+    /// Try scripts with desktop actions only announced, until Ctrl-C.
+    Preview {
+        /// A script, or a directory with an init.luau, instead of your own.
+        path: Option<PathBuf>,
+        /// Go back to the applied scripts.
+        #[arg(long, conflicts_with = "path")]
+        stop: bool,
+    },
+    /// Run the previous scripts that worked.
+    Rollback,
+    /// Run a line of Luau in the daemon and print its value.
+    Eval {
+        code: String,
+    },
+    /// Print the base mode, or set it.
+    Mode {
+        name: Option<String>,
+    },
+    /// Show or hide the debug overlay.
+    Hud {
+        state: OnOff,
+    },
+    /// Print what scripts logged.
+    Logs {
+        /// Keep printing what follows.
+        #[arg(short, long)]
+        follow: bool,
+        /// How many lines of history to print.
+        #[arg(short = 'n', long, default_value_t = 100)]
+        lines: u32,
+    },
+    /// Watch hands, triggers, claims and processes live.
+    Inspect {
+        /// Print the state once, as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print the scripting reference.
+    Api {
+        /// The Luau type definitions.
+        #[arg(long)]
+        types: bool,
+        /// The source of a standard-library module, such as `pointer`.
+        #[arg(long = "std", value_name = "MODULE", conflicts_with = "types")]
+        module: Option<String>,
+    },
+    /// Install, update and remove packages.
+    Pkg {
+        #[command(subcommand)]
+        command: PkgCommand,
+    },
+    /// Allow a package to use a capability it asks for.
+    Grant {
+        package: String,
+        capability: String,
+    },
+    /// Take a capability away from a package.
+    Revoke {
+        package: String,
+        capability: String,
+    },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum OnOff {
+    On,
+    Off,
+}
+
+#[derive(Subcommand)]
+pub enum PkgCommand {
+    /// Clone a package. Nothing is granted to it.
+    Add {
+        /// `<git-url>[@rev]`, or a local repository.
+        source: String,
+    },
+    Remove {
+        name: String,
+    },
+    /// Fetch again; all packages without a name.
+    Update {
+        name: Option<String>,
+    },
+    List,
 }
 
 #[derive(Subcommand)]
@@ -96,5 +199,36 @@ pub enum TraceCommand {
         /// Start awake instead of waiting for the open-palm wake gesture.
         #[arg(long)]
         awake: bool,
+    },
+    /// Turn a recording, or a choreography from `scenarios/`, into a video of the overlay with the
+    /// sounds it makes. Needs ffmpeg but no camera and no desktop.
+    Render {
+        /// A `.htrace` recording or a `.json` choreography.
+        file: PathBuf,
+        /// The choreography that was recorded: its script runs, and it answers for the providers.
+        #[arg(long, value_name = "JSON")]
+        scene: Option<PathBuf>,
+        /// The video, such as demo.mp4.
+        #[arg(short, long, required_unless_present = "events")]
+        out: Option<PathBuf>,
+        /// Write a list of the clicks, keys, sounds, modes and log lines, one JSON object per line.
+        #[arg(long, value_name = "FILE")]
+        events: Option<PathBuf>,
+        /// A script, or a directory with an init.luau, instead of the choreography's or your own.
+        #[arg(long)]
+        script: Option<PathBuf>,
+        #[arg(long, default_value = "1920x1080")]
+        size: String,
+        #[arg(long, default_value_t = 60)]
+        fps: u32,
+        /// What is behind it: a colour such as #102030, a picture or a video.
+        #[arg(long, default_value = "#0d1117")]
+        background: String,
+        /// Put this film behind the hands: the one the tracker found them in.
+        #[arg(long, value_name = "FILM", conflicts_with = "background")]
+        camera: Option<PathBuf>,
+        /// Write what the choreography tells the person to do under the picture.
+        #[arg(long)]
+        captions: bool,
     },
 }

@@ -9,6 +9,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+handos-model = { path = "../handos-model" }
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+rustix = { workspace = true, features = ["fs", "event", "pipe"] }
+image.workspace = true
 handos-platform = { path = "../handos-platform" }
 handos-render = { path = "../handos-render" }
 smithay-client-toolkit.workspace = true
@@ -22,3 +27,8 @@ libc.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
+xkbcommon = "0.9"
+wayland-server = "0.31"
+wayland-protocols = { version = "0.32", features = ["server", "staging"] }
+wayland-protocols-misc = { version = "0.3", features = ["server"] }
+wayland-protocols-wlr = { workspace = true, features = ["server"] }

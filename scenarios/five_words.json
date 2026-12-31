@@ -1,0 +1,68 @@
+{
+	"title": "Five words",
+	"about": "Speak a thought, pluck two of the five words it became and type one of them.",
+	"script": "../examples/five_words.luau",
+	"steps": [
+		{ "t": 0.0, "say": "Show your right palm" },
+		{ "t": 1.3, "say": "Touch the middle of it with your left index finger" },
+		{ "t": 2.7, "say": "Speak a thought" },
+		{ "t": 4.6, "say": "Close the hand when you are done" },
+		{ "t": 6.6, "say": "Open it again" },
+		{ "t": 7.4, "say": "Pinch a word with the left hand and pull it off" },
+		{ "t": 9.6, "say": "And another one" },
+		{ "t": 11.6, "say": "Pinch it twice, quickly, to type it" },
+		{ "t": 13.0, "say": "Shake the right hand to drop the others" }
+	],
+	"expect": [
+		"mode default",
+		"click",
+		"types *",
+		"five_words completed"
+	],
+	"left": [
+		{ "t": 1.2, "at": [0.10, 0.75], "size": 0.16, "pose": "point", "turn": 180, "roll": 70 },
+		{ "t": 1.8, "tip": "palm" },
+		{ "t": 2.5, "tip": "palm" },
+		{ "t": 3.0, "at": [0.22, 0.70], "pose": "open" },
+		{ "t": 6.6, "turn": 0, "roll": 0 },
+		{ "t": 7.7, "tip": [0.52, 0.29], "pose": "ready" },
+		{ "t": 7.9, "tip": [0.52, 0.29], "pose": "pinch" },
+		{ "t": 8.1 },
+		{ "t": 8.8, "tip": [0.22, 0.27] },
+		{ "t": 9.0, "tip": [0.22, 0.27], "pose": "ready" },
+		{ "t": 9.7, "tip": [0.46, 0.49] },
+		{ "t": 9.9, "tip": [0.46, 0.49], "pose": "pinch" },
+		{ "t": 10.1 },
+		{ "t": 10.8, "tip": [0.22, 0.47] },
+		{ "t": 11.0, "tip": [0.22, 0.47], "pose": "ready" },
+		{ "t": 11.7 },
+		{ "t": 11.8, "tip": [0.22, 0.47], "pose": "pinch" },
+		{ "t": 11.9 },
+		{ "t": 12.0, "tip": [0.22, 0.47], "pose": "ready" },
+		{ "t": 12.1 },
+		{ "t": 12.2, "tip": [0.22, 0.47], "pose": "pinch" },
+		{ "t": 12.3 },
+		{ "t": 12.4, "tip": [0.22, 0.47], "pose": "ready" },
+		{ "t": 13.2, "at": [0.20, 0.75], "pose": "open" }
+	],
+	"right": [
+		{ "t": 0.0, "at": [0.62, 0.62], "size": 0.16 },
+		{ "t": 4.6 },
+		{ "t": 4.9, "pose": "fist" },
+		{ "t": 6.7 },
+		{ "t": 7.0, "pose": "open" },
+		{ "t": 13.0 },
+		{ "t": 13.10, "at": [0.68, 0.62] },
+		{ "t": 13.22, "at": [0.56, 0.62] },
+		{ "t": 13.34, "at": [0.68, 0.62] },
+		{ "t": 13.46, "at": [0.56, 0.62] },
+		{ "t": 13.58, "at": [0.68, 0.62] },
+		{ "t": 13.70, "at": [0.56, 0.62] },
+		{ "t": 13.80, "at": [0.62, 0.62] },
+		{ "t": 15.0 }
+	],
+	"answers": {
+		"stt.transcribe": [{ "text": "I want to build something people can hold in the air" }],
+		"llm.complete": [{ "text": "[\"make\",\"light\",\"you\",\"can\",\"touch\"]", "json": ["make", "light", "you", "can", "touch"] }]
+	}
+}

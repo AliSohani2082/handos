@@ -4,7 +4,7 @@ title: 'Contract crate: signals, triggers, items, commands and events'
 status: Done
 assignee: []
 created_date: '2026-12-29T20:58:41Z'
-updated_date: '2026-12-31T05:02:59Z'
+updated_date: '2026-12-31T13:28:50Z'
 labels:
   - core
   - rust
@@ -70,6 +70,8 @@ Decisions
 - World space is always a plane and there is one display list.
 - A tap may take 0.4 s (the design says 0.3): half of 50 recorded clicks took up to 0.39 s.
 - A finger's extension is how far its tip is from the knuckle as a part of its length (the design uses joint angles): angles called half-open fingers closed.
+
+After the review of the pull requests: springs use the exact solution instead of 120 Hz steps, and a trigger knows that `inside` a circle around a hand needs that hand.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

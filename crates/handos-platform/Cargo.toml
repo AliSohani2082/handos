@@ -13,5 +13,9 @@ workspace = true
 fake = []
 
 [dependencies]
+handos-model = { path = "../handos-model" }
 handos-render = { path = "../handos-render", default-features = false }
 thiserror.workspace = true
+
+[dev-dependencies]
+xkbcommon = "0.9"
