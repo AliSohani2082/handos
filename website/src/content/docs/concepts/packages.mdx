@@ -1,0 +1,51 @@
+---
+title: Packages, capabilities and providers
+description: How scripts by other people are kept in check, and how scripts reach programs outside handOs.
+---
+
+import Diagram from '../../../components/Diagram.astro';
+
+## Packages
+
+A **package** is a folder with a script and a file that describes it, usually installed from a Git repository.
+Each package runs in an environment of its own, with its own storage. It does not see your variables or those
+of other packages.
+
+Your own `init.luau` is not a package. It may do whatever your settings allow.
+
+## Capabilities
+
+A **capability** is the permission for one kind of action, such as `input.keyboard`, `audio.record` or
+`net:api.example.com`. A package lists those it wants, and gets none of them until you say so.
+
+<Diagram name="gates">
+	Your settings hold for every script. A grant is needed in addition for each package.
+</Diagram>
+
+| | Who decides | Holds for |
+| --- | --- | --- |
+| Declaration in `package.yaml` | the author | says what the package might need |
+| `handos grant` | you | one package |
+| `permissions:` in `handos.yaml` | you | all scripts, also your own |
+
+Drawing on the canvas and reacting to gestures need no capability. A package without any can still show you
+things, but it cannot type, listen or send.
+
+## Providers
+
+A **provider** is a separate program that a script can call, for example to turn speech into text. It can be written in
+any language. handOs starts it when it is first needed, and stops it when it has been idle for a minute.
+
+You name the provider in your settings, and scripts use that name. A script asks for `stt`, and you choose
+whether a program on your computer or a service behind it does the work.
+
+:::caution
+A provider is not sandboxed. It runs with the rights of your user account. Capabilities decide which script may
+call it, and not what it does.
+:::
+
+## Used in
+
+- [Use packages](/use/packages/) and [Use providers](/use/providers/) set them up.
+- [Write a package](/extend/write-a-package/) and [Write a provider](/extend/write-a-provider/).
+- [Capabilities](/reference/capabilities/) lists them all.

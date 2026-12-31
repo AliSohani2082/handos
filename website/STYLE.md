@@ -23,6 +23,10 @@ written Luau. Contributors have `README.md` and `CONTRIBUTING.md`.
 - Explain a term where it first appears on the page. "hu" is a hand unit, about a palm's width.
 - No emoji. No em-dash chains. Headings in sentence case.
 - Do not explain the implementation (crates, threads, sockets) unless the reader needs it to act.
+  "About handOs" is the exception: it says how handOs is built and why. Give only reasons that the
+  project recorded or the source shows.
+- A page under "Concepts" explains one idea and why it exists, without lists of options. It ends with
+  `## Used in`, which links to the guides that have them.
 
 ## Shape
 
@@ -69,3 +73,12 @@ Every ` ```luau ` block stands in an example, with a film of the script beside i
 - The lines below a film come from the choreography ("You") and from what handOs reported ("handOs").
   Use `shows` for what can only be seen, such as a note appearing.
 - Look at the film before you commit it. Show the gesture once, without hurry, in 3 to 8 seconds.
+
+## Diagrams
+
+`<Diagram name="loop">Caption</Diagram>` in an `.mdx` page draws `src/diagrams/loop.ts`: boxes, arrows and
+texts on a grid 400 units wide, so that it can be read on a phone.
+
+- Draw what happens, and not only the parts. One diagram makes one point, and the caption says it.
+- `label` says the same in full sentences, for those who cannot see the picture.
+- Blue (`script`) is Luau, dashed (`outside`) is not handOs.

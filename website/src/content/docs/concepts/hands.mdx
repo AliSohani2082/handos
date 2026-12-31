@@ -1,0 +1,52 @@
+---
+title: Hands and hand units
+description: The points handOs knows of a hand, where they lie on the screen, and how distances are measured.
+---
+
+import Diagram from '../../../components/Diagram.astro';
+
+Everything in handOs begins with two hands, `h.hand.left` and `h.hand.right`. They are *your* left and
+right hand, whichever side of the picture they are on.
+
+## The points
+
+<Diagram name="hand">
+	A hand has 21 tracked points: the wrist and four on each finger. handOs adds the palm centre.
+</Diagram>
+
+You name a point by its finger and joint: `h.hand.right.index.tip`. Beside the points, a hand has numbers,
+such as how strongly it pinches or how far a finger is extended, and it can say which shape it has:
+`"open"`, `"fist"`, `"point"`, `"peace"` or `"thumb_up"`.
+
+## Where a hand is on the screen
+
+The camera picture is mirrored, so your right hand appears on the right. A part of the picture, your
+*reach*, is stretched over the whole screen. You get to every corner without leaning over, and the
+pointer moves further than your hand does. [Calibrating](/use/calibrate/) measures your reach.
+
+Positions are in pixels. `x` grows to the right and `y` downwards. `h.point.output(0.5, 0.5)` is the
+middle of the screen, whatever its size.
+
+## Hand units
+
+A pinch that is 40 pixels wide near the camera is 20 pixels wide from further away. That is why gestures
+measure in *hand units*, written hu: 1 hu is about the width of your palm. "Closer than 0.3 hu" means the
+same at any distance.
+
+| What | Unit |
+| --- | --- |
+| Distances in a gesture, such as `g.near` | hu |
+| Places and offsets on the screen | pixels |
+| Time | seconds |
+| Angles | radians |
+
+## When a hand disappears
+
+Hands leave the picture, or cover each other. handOs guesses a hand's position for a moment and then
+lets it go. A point without a hand has no value, so `:get()` returns `nil`, and a gesture in progress is
+cancelled. Check for `nil` when you ask for a position.
+
+## Used in
+
+- [Hands and signals](/scripting/hands-and-signals/) lists all points and numbers of a hand.
+- [Calibrate your hand](/use/calibrate/) fits reach and pinch to you.

@@ -1,0 +1,27 @@
+{
+	"title": "A countdown",
+	"about": "A peace sign with the left hand starts a countdown from three.",
+	"film": {
+		"expect": ["Wakes up", "Starts the flow “countdown”"],
+		"shows": [
+			{"t": 1.75, "say": "Counts from 3 to 1, a second each"},
+			{"t": 4.75, "say": "Shows “Time is up”, and the number is gone"}
+		]
+	},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Hold a peace sign with your left hand"}
+	],
+	"left": [
+		{"t": 0.7, "at": [0.3, 0.7], "size": 0.15, "pose": "open"},
+		{"t": 1.0},
+		{"t": 1.2, "pose": "peace"},
+		{"t": 2.4},
+		{"t": 2.6, "pose": "open"},
+		{"t": 6.5}
+	],
+	"right": [
+		{"t": 0, "at": [0.72, 0.6], "size": 0.15},
+		{"t": 6.5}
+	]
+}

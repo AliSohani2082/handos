@@ -20,6 +20,10 @@ export default defineConfig({
 			plugins: [starlightLinksValidator()],
 			sidebar: [
 				{
+					label: 'About handOs',
+					items: ['intro/goal', 'intro/architecture', 'intro/why-luau'],
+				},
+				{
 					label: 'Get started',
 					items: ['start/install', 'start/first-steps', 'start/examples', 'start/service'],
 				},
@@ -33,6 +37,19 @@ export default defineConfig({
 						'use/providers',
 						'use/privacy',
 						'use/troubleshooting',
+					],
+				},
+				{
+					label: 'Concepts',
+					items: [
+						'concepts/hands',
+						'concepts/gestures',
+						'concepts/signals',
+						'concepts/modes',
+						'concepts/canvas',
+						'concepts/flows',
+						'concepts/generations',
+						'concepts/packages',
 					],
 				},
 				{
