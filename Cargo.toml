@@ -36,6 +36,8 @@ http = "1"
 ureq = "3.6"
 rustix = { version = "1", features = ["time"] }
 tempfile = "3"
+x11rb = { version = "0.13", features = ["randr", "render", "shape", "xfixes", "xkb", "xtest"] }
+handos-platform-x11 = { path = "crates/handos-platform-x11" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
