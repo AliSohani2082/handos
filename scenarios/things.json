@@ -1,0 +1,49 @@
+{
+	"title": "Things in the air",
+	"about": "Carry a note, throw one away with a shake and drop one into the bin.",
+	"script": "things.luau",
+	"steps": [
+		{ "t": 0.0, "say": "Show your right palm" },
+		{ "t": 1.0, "say": "Pinch the first note and carry it down" },
+		{ "t": 4.0, "say": "Pinch the second one and shake it away" },
+		{ "t": 6.6, "say": "Drop the third one into the bin" }
+	],
+	"expect": [
+		"mode default",
+		"says put down carry me",
+		"says throw me away is gone",
+		"says binned bin me"
+	],
+	"right": [
+		{ "t": 0.0, "at": [0.60, 0.60], "size": 0.15 },
+		{ "t": 0.9 },
+		{ "t": 1.6, "tip": [0.35, 0.30], "pose": "ready" },
+		{ "t": 1.8 },
+		{ "t": 1.9, "tip": [0.35, 0.30], "pose": "pinch" },
+		{ "t": 2.2 },
+		{ "t": 3.0, "tip": [0.35, 0.70] },
+		{ "t": 3.2 },
+		{ "t": 3.3, "tip": [0.35, 0.70], "pose": "ready" },
+		{ "t": 4.3, "tip": [0.50, 0.30] },
+		{ "t": 4.5 },
+		{ "t": 4.6, "tip": [0.50, 0.30], "pose": "pinch" },
+		{ "t": 4.9 },
+		{ "t": 5.02, "tip": [0.60, 0.30] },
+		{ "t": 5.14, "tip": [0.42, 0.30] },
+		{ "t": 5.26, "tip": [0.60, 0.30] },
+		{ "t": 5.38, "tip": [0.42, 0.30] },
+		{ "t": 5.50, "tip": [0.60, 0.30] },
+		{ "t": 5.62, "tip": [0.50, 0.30] },
+		{ "t": 5.9 },
+		{ "t": 6.0, "tip": [0.50, 0.30], "pose": "ready" },
+		{ "t": 6.9, "tip": [0.65, 0.30] },
+		{ "t": 7.1 },
+		{ "t": 7.2, "tip": [0.65, 0.30], "pose": "pinch" },
+		{ "t": 7.5 },
+		{ "t": 8.3, "tip": [0.80, 0.75] },
+		{ "t": 8.5 },
+		{ "t": 8.6, "tip": [0.80, 0.75], "pose": "ready" },
+		{ "t": 9.4, "at": [0.55, 0.65], "pose": "open" },
+		{ "t": 9.6 }
+	]
+}

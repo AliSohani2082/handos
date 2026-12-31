@@ -1,0 +1,32 @@
+{
+	"title": "A hand that leaves",
+	"about": "Go out of the picture in the middle of a drag, and come back.",
+	"steps": [
+		{ "t": 0.0, "say": "Show your right palm" },
+		{ "t": 1.0, "say": "Pinch, hold and move" },
+		{ "t": 2.6, "say": "Take the hand out of the picture while it is still pinching" },
+		{ "t": 4.4, "say": "Come back and click" }
+	],
+	"expect": [
+		"mode default",
+		"drag",
+		"click"
+	],
+	"right": [
+		{ "t": 0.0, "at": [0.60, 0.60], "size": 0.15 },
+		{ "t": 0.9 },
+		{ "t": 1.4, "tip": [0.50, 0.50], "pose": "ready" },
+		{ "t": 1.6 },
+		{ "t": 1.7, "tip": [0.50, 0.50], "pose": "pinch" },
+		{ "t": 2.1 },
+		{ "t": 2.6, "tip": [0.70, 0.50] },
+		{ "t": 3.0, "tip": [0.95, 0.60] },
+		{ "t": 3.0, "gone": true },
+		{ "t": 4.6, "tip": [0.60, 0.50], "pose": "ready", "gone": false },
+		{ "t": 5.4 },
+		{ "t": 5.5, "tip": [0.60, 0.50], "pose": "pinch" },
+		{ "t": 5.6 },
+		{ "t": 5.7, "tip": [0.60, 0.50], "pose": "ready" },
+		{ "t": 6.6 }
+	]
+}

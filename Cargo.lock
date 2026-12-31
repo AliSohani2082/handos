@@ -906,6 +906,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "handos-host"
+version = "0.1.0"
+dependencies = [
+ "handos-gesture",
+ "handos-hands",
+ "handos-model",
+ "handos-platform",
+ "handos-proto",
+ "handos-render",
+ "handos-scene",
+ "handos-script",
+ "handos-services",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "handos-model"
 version = "0.1.0"
 dependencies = [

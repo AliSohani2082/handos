@@ -1,0 +1,27 @@
+[package]
+name = "handos-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+handos-gesture = { path = "../handos-gesture" }
+handos-hands = { path = "../handos-hands" }
+handos-model = { path = "../handos-model" }
+handos-platform = { path = "../handos-platform" }
+handos-proto = { path = "../handos-proto" }
+handos-render = { path = "../handos-render", default-features = false, features = ["text"] }
+handos-scene = { path = "../handos-scene" }
+handos-script = { path = "../handos-script" }
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+handos-platform = { path = "../handos-platform", features = ["fake"] }
+handos-services = { path = "../handos-services" }
+tempfile.workspace = true
