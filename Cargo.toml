@@ -28,9 +28,11 @@ thiserror = "2"
 anyhow = "1"
 libc = "0.2"
 proptest = "1.12"
+mlua = { version = "0.12", features = ["luau", "vendored"] }
 cosmic-text = "0.19"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 cpal = "0.18"
+http = "1"
 ureq = "3.6"
 rustix = { version = "1", features = ["time"] }
 tempfile = "3"
