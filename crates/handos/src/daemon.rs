@@ -32,7 +32,9 @@ use handos::{
 };
 use handos_gesture::clutch::Mode;
 use handos_hands::features::PinchSpace;
-use handos_platform::{Button, DisplayList, Input, OutputId, OutputInfo, Overlay, PlatformError};
+use handos_platform::{
+    Button, DisplayList, Input, OutputId, OutputInfo, Overlay, PlatformError, System,
+};
 use handos_platform_wayland::{OverlayOutputs, Wayland, WaylandSource, hyprland};
 use handos_proto::{
     HandFrame, Handedness, MSG_CONTROL, MSG_FRAME, PROTOCOL,
@@ -143,10 +145,10 @@ impl Input for Backend {
             Self::Headless(h) => h.button(btn, pressed),
         }
     }
-    fn axis(&mut self, dy: f64) {
+    fn axis(&mut self, dx: f64, dy: f64) {
         match self {
-            Self::Wayland(w) => w.axis(dy),
-            Self::Headless(h) => h.axis(dy),
+            Self::Wayland(w) => w.axis(dx, dy),
+            Self::Headless(h) => h.axis(dx, dy),
         }
     }
     fn axis_stop(&mut self) {
@@ -162,6 +164,8 @@ impl Input for Backend {
         }
     }
 }
+
+impl System for Backend {}
 
 /// The rate the daemon asks of the tracker.
 #[derive(Clone, Copy, Debug, PartialEq)]

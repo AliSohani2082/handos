@@ -1,4 +1,4 @@
-//! A click-through layer surface per output, drawn with its own `Gpu` (created lazily).
+//! A click-through layer surface per output, drawn with its own `Gpu`.
 #![allow(
     unsafe_code,
     reason = "raw Wayland handles for wgpu, and libc::poll on the display fd"
@@ -19,11 +19,11 @@ use smithay_client_toolkit::{
     },
 };
 use wayland_client::{
-    Connection, Proxy, QueueHandle,
+    Connection, EventQueue, Proxy, QueueHandle,
     protocol::{wl_output, wl_surface},
 };
 
-use crate::Wayland;
+use crate::{Wayland, wayland_error};
 
 pub(crate) struct Surface {
     // Field order is drop order: the wgpu surface must go before the wl_surface it draws to.
@@ -36,8 +36,10 @@ pub(crate) struct Surface {
     frame_pending: bool,
     /// The newest list that arrived while waiting for a configure or a frame callback.
     pending: Option<DisplayList>,
-    /// The last committed frame had something on it, so a clear has work to do.
-    showing: bool,
+    /// What the last committed frame shows.
+    shown: DisplayList,
+    /// The surface has another size or another GPU since then.
+    stale: bool,
     /// GPU setup failed once; drawing on this output is off until it is recreated.
     failed: bool,
 }
@@ -76,7 +78,8 @@ impl Surface {
             scale,
             frame_pending: false,
             pending: None,
-            showing: false,
+            shown: DisplayList::default(),
+            stale: false,
             failed: false,
         }
     }
@@ -92,11 +95,42 @@ impl Surface {
         if let Some(gpu) = &mut self.gpu {
             gpu.resize(w, h, scale);
         }
+        self.stale = true;
     }
 
-    /// Draws `list` now, creating the GPU on first use. Content asks for a frame callback (so the
-    /// next list waits for the compositor); an empty list does not, since Hyprland sends no
-    /// callback for an unchanged surface and a clear must never wait for one.
+    /// Creates the GPU, which takes a while. If that fails, nothing is drawn on this output.
+    fn set_up(&mut self, conn: &Connection) -> Result<(), PlatformError> {
+        if self.gpu.is_some() || self.failed {
+            return Ok(());
+        }
+        let display = NonNull::new(conn.backend().display_ptr().cast());
+        let surface = NonNull::new(self.layer.wl_surface().id().as_ptr().cast());
+        let (Some(display), Some(surface)) = (display, surface) else {
+            self.failed = true;
+            return Err(PlatformError::Gpu(
+                "no Wayland display or surface pointer".into(),
+            ));
+        };
+        // SAFETY: the connection lives in `Wayland` and outlives every output, and the
+        // wl_surface belongs to `self.layer`, which `self.gpu` is declared before and so
+        // dropped before.
+        match unsafe { Gpu::new(display, surface) } {
+            Ok(gpu) => {
+                tracing::info!(adapter = gpu.adapter(), "overlay GPU ready");
+                self.gpu = Some(gpu);
+                self.resize();
+                Ok(())
+            }
+            Err(err) => {
+                self.failed = true;
+                Err(PlatformError::Gpu(err.to_string()))
+            }
+        }
+    }
+
+    /// Draws `list` now. Content asks for a frame callback (so the next list waits for the
+    /// compositor); an empty list does not, since Hyprland sends no callback for an unchanged
+    /// surface and a clear must never wait for one.
     /// Returns whether the frame was committed.
     fn present(
         &mut self,
@@ -104,32 +138,9 @@ impl Surface {
         qh: &QueueHandle<Wayland>,
         list: &DisplayList,
     ) -> Result<bool, PlatformError> {
+        self.set_up(conn)?;
         if self.failed {
             return Ok(false);
-        }
-        if self.gpu.is_none() {
-            let display = NonNull::new(conn.backend().display_ptr().cast());
-            let surface = NonNull::new(self.layer.wl_surface().id().as_ptr().cast());
-            let (Some(display), Some(surface)) = (display, surface) else {
-                self.failed = true;
-                return Err(PlatformError::Gpu(
-                    "no Wayland display or surface pointer".into(),
-                ));
-            };
-            // SAFETY: the connection lives in `Wayland` and outlives every output, and the
-            // wl_surface belongs to `self.layer`, which `self.gpu` is declared before and so
-            // dropped before.
-            match unsafe { Gpu::new(display, surface) } {
-                Ok(gpu) => {
-                    tracing::info!(adapter = gpu.adapter(), "overlay GPU ready");
-                    self.gpu = Some(gpu);
-                    self.resize();
-                }
-                Err(err) => {
-                    self.failed = true;
-                    return Err(PlatformError::Gpu(err.to_string()));
-                }
-            }
         }
         let wl_surface = self.layer.wl_surface();
         if !list.is_empty() {
@@ -142,7 +153,8 @@ impl Surface {
         match gpu.render(list) {
             Presented::Done => {
                 self.frame_pending = !list.is_empty();
-                self.showing = !list.is_empty();
+                self.shown.clone_from(list);
+                self.stale = false;
                 self.pending = None;
                 Ok(true)
             }
@@ -155,6 +167,7 @@ impl Surface {
                 // Recreated on the next present, on the same live wl_surface.
                 tracing::warn!("overlay GPU surface lost; recreating it");
                 self.gpu = None;
+                self.stale = true;
                 self.pending = Some(list.clone());
                 Ok(false)
             }
@@ -168,27 +181,20 @@ impl Overlay for Wayland {
     }
 
     fn draw(&mut self, output: OutputId, list: &DisplayList) -> Result<(), PlatformError> {
-        let Some(out) = self.outputs.iter_mut().find(|o| o.info.id == output) else {
-            return Err(PlatformError::UnknownOutput(output));
-        };
-        if !self.overlay_outputs.includes(&out.info.name) {
+        let (conn, qh) = (self.conn.clone(), self.qh.clone());
+        let Some(surface) = self.overlay_on(output)? else {
             return Ok(());
-        }
-        let scale = out.info.scale.round().max(1.0) as i32;
-        let surface = out.surface.get_or_insert_with(|| {
-            Surface::create(
-                &self.compositor,
-                &self.layer_shell,
-                &self.qh,
-                &out.wl,
-                scale,
-            )
-        });
+        };
         if surface.size == (0, 0) || surface.frame_pending {
             surface.pending = Some(list.clone());
             return Ok(());
         }
-        surface.present(&self.conn, &self.qh, list).map(drop)
+        if surface.shown == *list && (!surface.stale || list.is_empty()) {
+            // An idle canvas costs the GPU nothing.
+            surface.pending = None;
+            return Ok(());
+        }
+        surface.present(&conn, &qh, list).map(drop)
     }
 
     fn clear(&mut self, output: OutputId) {
@@ -201,7 +207,7 @@ impl Overlay for Wayland {
             return;
         };
         surface.pending = None;
-        if !surface.showing {
+        if surface.shown.is_empty() {
             return;
         }
         surface.frame_pending = false;
@@ -222,6 +228,45 @@ impl Overlay for Wayland {
 }
 
 impl Wayland {
+    /// Does what the first hand would otherwise have to wait for: the overlays and their GPU, and
+    /// the pointers, which programs do not listen to until they have noticed that there is one.
+    pub fn warm_up(&mut self, queue: &mut EventQueue<Self>) -> Result<(), PlatformError> {
+        let outputs: Vec<_> = self.outputs.iter().map(|o| o.info.id).collect();
+        for output in outputs {
+            self.pointer_on(output);
+            self.overlay_on(output)?;
+        }
+        // The compositor answers with the size of the overlays.
+        queue.roundtrip(self).map_err(wayland_error)?;
+        for surface in self.outputs.iter_mut().filter_map(|o| o.surface.as_mut()) {
+            if surface.size != (0, 0)
+                && let Err(err) = surface.set_up(&self.conn)
+            {
+                tracing::warn!(%err, "no overlay");
+            }
+        }
+        Ok(())
+    }
+
+    /// The surface of an output, or `None` if the settings want no overlay there.
+    fn overlay_on(&mut self, output: OutputId) -> Result<Option<&mut Surface>, PlatformError> {
+        let out = self.outputs.iter_mut().find(|o| o.info.id == output);
+        let out = out.ok_or(PlatformError::UnknownOutput(output))?;
+        if !self.overlay_outputs.includes(&out.info.name) {
+            return Ok(None);
+        }
+        let scale = out.info.scale.round().max(1.0) as i32;
+        Ok(Some(out.surface.get_or_insert_with(|| {
+            Surface::create(
+                &self.compositor,
+                &self.layer_shell,
+                &self.qh,
+                &out.wl,
+                scale,
+            )
+        })))
+    }
+
     fn surface_for(&mut self, wl_surface: &wl_surface::WlSurface) -> Option<&mut Surface> {
         self.outputs
             .iter_mut()

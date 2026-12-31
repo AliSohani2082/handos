@@ -1,20 +1,34 @@
 //! The Wayland backend: one click-through layer-shell overlay and one wlr virtual pointer per
-//! output, plus the Vulkan driver choice and the one Hyprland query M1 needs.
+//! output, with optional keyboard, clipboard, capture and window control.
 //!
 //! [`Wayland`] is the SCTK state and implements `Overlay` and `Input`. Its event queue is handed
 //! to the daemon's calloop loop as a [`WaylandSource`] whose callback dispatches into the
 //! `Wayland` the daemon holds; [`dispatch`] does the same for callers without a loop.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+macro_rules! no_events {
+    ($($proxy:ty),*) => {$(
+        impl Dispatch2<$proxy,Wayland> for NoEvents {
+            fn event(&self,_:&mut Wayland,_:&$proxy,_:<$proxy as wayland_client::Proxy>::Event,_:&Connection,_:&QueueHandle<Wayland>) {}
+        }
+    )*};
+}
+mod capture;
+mod clipboard;
 pub mod hyprland;
 mod input;
 mod overlay;
 pub mod probe;
+mod replies;
+mod sway;
 pub mod vulkan;
+mod windows;
 
-use std::time::Duration;
+use handos_model::command::{Clip, Window};
+use replies::{Answer, Replies, ReplySender};
+use std::{sync::Arc, time::Duration};
 
-use handos_platform::{Features, OutputId, OutputInfo, PlatformError, Rect};
+use handos_platform::{Features, OutputId, OutputInfo, PlatformError, Rect, System};
 pub use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::{
     compositor::CompositorState,
@@ -61,6 +75,12 @@ pub struct Wayland {
     // Outputs first: their GPU surfaces hold raw pointers into the connection below.
     outputs: Vec<Output>,
     pointers: input::Pointers,
+    windows: windows::Windows,
+    next_window: u64,
+    keyboard: input::Keyboard,
+    clipboard: clipboard::Clipboard,
+    capture: capture::Capture,
+    replies: Replies,
     overlay_outputs: OverlayOutputs,
     next_id: u32,
     registry: RegistryState,
@@ -82,6 +102,14 @@ pub fn connect(
     overlay_outputs: OverlayOutputs,
 ) -> Result<(Wayland, EventQueue<Wayland>), PlatformError> {
     let conn = Connection::connect_to_env().map_err(wayland_error)?;
+    connect_to(conn, overlay_outputs)
+}
+
+/// Uses an already connected display, including a private compositor for tests.
+pub fn connect_to(
+    conn: Connection,
+    overlay_outputs: OverlayOutputs,
+) -> Result<(Wayland, EventQueue<Wayland>), PlatformError> {
     let (globals, mut queue) = registry_queue_init::<Wayland>(&conn).map_err(wayland_error)?;
     let qh = queue.handle();
     let compositor = CompositorState::bind(&globals, &qh)
@@ -89,14 +117,26 @@ pub fn connect(
     let layer_shell = LayerShell::bind(&globals, &qh)
         .map_err(|_| PlatformError::Unsupported("zwlr_layer_shell_v1"))?;
     let pointers = input::Pointers::bind(&globals, &qh)?;
+    let seat_state = SeatState::new(&globals, &qh);
+    let mut clipboard = clipboard::Clipboard::bind(&globals, &qh);
+    if let Some(seat) = seat_state.seats().next() {
+        clipboard.attach(&seat, &qh);
+    }
+
     let mut wayland = Wayland {
+        capture: capture::Capture::bind(&globals, &qh),
+        clipboard,
+        replies: Replies::new(),
         outputs: Vec::new(),
         pointers,
+        windows: windows::Windows::bind(&globals, &qh),
+        next_window: 0,
+        keyboard: input::Keyboard::bind(&globals, &qh),
         overlay_outputs,
         next_id: 1,
         registry: RegistryState::new(&globals),
         output_state: OutputState::new(&globals, &qh),
-        seat_state: SeatState::new(&globals, &qh),
+        seat_state,
         compositor,
         layer_shell,
         qh,
@@ -131,12 +171,62 @@ pub fn dispatch(
     Ok(())
 }
 
-impl Wayland {
-    pub fn features(&self) -> Features {
+impl System for Wayland {
+    fn windows(&mut self) -> Result<Vec<Window>, PlatformError> {
+        self.windows.list()
+    }
+    fn focus(&mut self, window: &str) -> Result<(), PlatformError> {
+        self.windows.focus(window, self.seat_state.seats().next())
+    }
+    fn focused_output(&self) -> Option<String> {
+        hyprland::focused_monitor()
+    }
+
+    fn capture(
+        &mut self,
+        token: u64,
+        output: OutputId,
+        rect: Option<Rect>,
+    ) -> Result<(), PlatformError> {
+        let id = self.replies.start(token)?;
+        self.start_capture(id, output, rect)
+            .inspect_err(|_| self.replies.cancel(id))
+    }
+    fn clipboard_get(&mut self, token: u64) -> Result<(), PlatformError> {
+        let id = self.replies.start(token)?;
+        self.clipboard
+            .get(id, self.replies.sender.clone())
+            .inspect_err(|_| self.replies.cancel(id))
+    }
+    fn clipboard_set(&mut self, clip: Option<Clip>) -> Result<(), PlatformError> {
+        self.clipboard.set(clip, &self.qh)
+    }
+    fn take_replies(&mut self) -> Vec<(u64, Answer)> {
+        self.replies
+            .take(self.conn.backend().last_error().is_some(), |id| {
+                self.capture.cancel(id)
+            })
+    }
+
+    fn features(&self) -> Features {
         Features {
             pointer_absolute: true,
             overlay: true,
+            clipboard: self.clipboard.available(),
+            capture_region: self.capture.available(),
+            keyboard_unicode: self.keyboard.available() && self.seat_state.seats().next().is_some(),
+            windows_geometry: self.windows.geometry(),
+            windows_focus: self
+                .windows
+                .can_focus(self.seat_state.seats().next().is_some()),
         }
+    }
+}
+
+impl Wayland {
+    /// Install the event loop ping before submitting async desktop requests.
+    pub fn set_waker(&mut self, wake: Arc<dyn Fn() + Send + Sync>) {
+        self.replies.set_waker(wake);
     }
 
     /// Sends queued requests now (the calloop source also flushes before the loop sleeps).
@@ -228,6 +318,7 @@ impl OutputHandler for Wayland {
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, wl: wl_output::WlOutput) {
         if let Some(index) = self.outputs.iter().position(|o| o.wl == wl) {
             let output = self.outputs.remove(index);
+            self.unplug(output.info.id);
             tracing::info!(output = output.info.name, "output removed");
         }
     }
@@ -237,7 +328,10 @@ impl SeatHandler for Wayland {
     fn seat_state(&mut self) -> &mut SeatState {
         &mut self.seat_state
     }
-    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+    fn new_seat(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        self.keyboard.attach(&seat, qh);
+        self.clipboard.attach(&seat, qh);
+    }
     fn new_capability(
         &mut self,
         _: &Connection,
@@ -254,7 +348,14 @@ impl SeatHandler for Wayland {
         _: Capability,
     ) {
     }
-    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+    fn remove_seat(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        self.keyboard.detach(&seat);
+        self.clipboard.detach(&seat);
+        if let Some(other) = self.seat_state.seats().find(|other| other != &seat) {
+            self.keyboard.attach(&other, qh);
+            self.clipboard.attach(&other, qh);
+        }
+    }
 }
 
 impl ProvidesRegistryState for Wayland {
@@ -279,3 +380,6 @@ mod tests {
         assert!(!named.includes("eDP-1"));
     }
 }
+
+#[cfg(test)]
+mod compositor_tests;

@@ -15,7 +15,7 @@ use handos_hands::{
     predict::predict,
 };
 use handos_platform::{
-    Button, Desktop, DisplayList, Input, OutputId, OutputInfo, Overlay, PlatformError, Prim,
+    Button, Desktop, DisplayList, Input, OutputId, OutputInfo, Overlay, PlatformError, Prim, System,
 };
 use handos_proto::HandFrame;
 use handos_render::{Style, skeleton};
@@ -606,7 +606,7 @@ fn send(commands: &[PointerCmd], input: &mut dyn Input, plane: Option<&Plane>) {
             PointerCmd::Button { btn, pressed } => input.button(button(btn), pressed),
             // The gesture reports the hand's motion (screen y grows downwards) and scrolling is
             // natural, so content follows the hand; the platform's positive moves content up.
-            PointerCmd::Axis { dy } => input.axis(-f64::from(dy)),
+            PointerCmd::Axis { dy } => input.axis(0.0, -f64::from(dy)),
             PointerCmd::AxisStop => input.axis_stop(),
         }
     }
@@ -638,9 +638,11 @@ impl Overlay for Headless {
 impl Input for Headless {
     fn pointer_abs(&mut self, _: OutputId, _: f64, _: f64) {}
     fn button(&mut self, _: Button, _: bool) {}
-    fn axis(&mut self, _: f64) {}
+    fn axis(&mut self, _: f64, _: f64) {}
     fn axis_stop(&mut self) {}
 }
+
+impl System for Headless {}
 
 #[cfg(test)]
 mod tests {
@@ -731,7 +733,7 @@ mod tests {
             [
                 InputCall::PointerAbs(OutputId(2), 10.0, 20.0),
                 InputCall::Button(Button::Right, true),
-                InputCall::Axis(-5.0),
+                InputCall::Axis(0.0, -5.0),
                 InputCall::AxisStop,
             ]
         );

@@ -17,7 +17,7 @@ use anyhow::{Context, Result, bail};
 use handos::pipeline::{Config, Pipeline};
 use handos_gesture::clutch::Mode;
 use handos_platform::{
-    Button, DisplayList, Input, OutputId, OutputInfo, Overlay, PlatformError, Rect,
+    Button, DisplayList, Input, OutputId, OutputInfo, Overlay, PlatformError, Rect, System,
 };
 use handos_proto::{MSG_FRAME, decode_frame, trace::TraceReader};
 use serde_json::{Value, json};
@@ -51,9 +51,11 @@ impl Input for Recorder {
         self.moves.push((self.now_us, [x as f32, y as f32]));
     }
     fn button(&mut self, _: Button, _: bool) {}
-    fn axis(&mut self, _: f64) {}
+    fn axis(&mut self, _: f64, _: f64) {}
     fn axis_stop(&mut self) {}
 }
+
+impl System for Recorder {}
 
 /// Root-mean-square distance of the points from their mean, in the points' unit.
 pub fn rms_about_mean(points: &[[f32; 2]]) -> Option<f32> {

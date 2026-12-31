@@ -5,20 +5,22 @@
 //! daemon calls it on cancel, sleep, pause, tracker loss, `shutdown`, SIGTERM/SIGINT and after a
 //! caught panic; `Drop` does it too. Only SIGKILL escapes (see `docs/m1-results.md`).
 
-use handos_platform::{Button, DisplayList, Input, OutputId, OutputInfo, Overlay, PlatformError};
+use handos_platform::{
+    Button, DisplayList, Input, OutputId, OutputInfo, Overlay, PlatformError, System,
+};
 
-const BUTTONS: [Button; 2] = [Button::Left, Button::Right];
+const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 
 pub struct Guarded<D: Input> {
     inner: D,
-    down: [bool; 2],
+    down: [bool; 3],
 }
 
 impl<D: Input> Guarded<D> {
     pub fn new(inner: D) -> Self {
         Self {
             inner,
-            down: [false; 2],
+            down: [false; 3],
         }
     }
 
@@ -55,6 +57,7 @@ fn slot(btn: Button) -> usize {
     match btn {
         Button::Left => 0,
         Button::Right => 1,
+        Button::Middle => 2,
     }
 }
 
@@ -68,8 +71,8 @@ impl<D: Input> Input for Guarded<D> {
         self.inner.button(btn, pressed);
     }
 
-    fn axis(&mut self, dy: f64) {
-        self.inner.axis(dy);
+    fn axis(&mut self, dx: f64, dy: f64) {
+        self.inner.axis(dx, dy);
     }
 
     fn axis_stop(&mut self) {
@@ -95,6 +98,8 @@ impl<D: Input + Overlay> Overlay for Guarded<D> {
     }
 }
 
+impl<D: Input> System for Guarded<D> {}
+
 impl<D: Input> Drop for Guarded<D> {
     fn drop(&mut self) {
         self.release_all();
@@ -118,8 +123,8 @@ mod tests {
         fn button(&mut self, btn: Button, pressed: bool) {
             self.0.borrow_mut().button(btn, pressed);
         }
-        fn axis(&mut self, dy: f64) {
-            self.0.borrow_mut().axis(dy);
+        fn axis(&mut self, dx: f64, dy: f64) {
+            self.0.borrow_mut().axis(dx, dy);
         }
         fn axis_stop(&mut self) {
             self.0.borrow_mut().axis_stop();
