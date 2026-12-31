@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5b1b4a7b3d0c3c13cf1ef3771ecd62421254bc20ca24a13b2f76b9eb414e8b2f # shrinks to steps = [Set(2, [Joints(Some(([0.0, NaN, 0.0, 0.0], 1148.932)))]), Hand(Right, Some(([0.0, 0.0], 0.0, false)))]
