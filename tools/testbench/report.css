@@ -1,0 +1,139 @@
+:root {
+	color-scheme: dark;
+	--back: #0e1316;
+	--panel: #171e23;
+	--line: #2a343b;
+	--text: #edf2f4;
+	--quiet: #9fb0ba;
+	--good: #7ee08a;
+	--bad: #ff7b7b;
+	font: 16px/1.45 system-ui, sans-serif;
+}
+* {
+	box-sizing: border-box;
+}
+body {
+	margin: 0 auto;
+	max-width: 100rem;
+	padding: 1.6rem 1.6rem 6rem;
+	background: var(--back);
+	color: var(--text);
+}
+h1,
+h2,
+p {
+	margin: 0 0 0.3rem;
+}
+nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin-top: 0.8rem;
+}
+nav a {
+	padding: 0.3rem 0.8rem;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+	color: inherit;
+	text-decoration: none;
+}
+a {
+	color: inherit;
+}
+.good::before,
+.bad::before {
+	margin-right: 0.45em;
+	font-weight: 700;
+}
+.good::before {
+	content: "✓";
+	color: var(--good);
+}
+.bad::before {
+	content: "✗";
+	color: var(--bad);
+}
+.quiet {
+	color: var(--quiet);
+}
+section {
+	margin-top: 2.6rem;
+	padding-top: 1.6rem;
+	border-top: 1px solid var(--line);
+}
+.films {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+	gap: 1rem;
+	align-items: start;
+	margin: 1rem 0;
+}
+figure {
+	margin: 0;
+}
+video {
+	display: block;
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	border-radius: 10px;
+	background: #000;
+}
+figcaption {
+	margin-top: 0.45rem;
+	color: var(--quiet);
+}
+figcaption b {
+	color: var(--text);
+}
+ul {
+	margin: 0.2rem 0 0;
+	padding-left: 1.2rem;
+	color: var(--bad);
+}
+table {
+	border-collapse: collapse;
+	width: 100%;
+	font-variant-numeric: tabular-nums;
+}
+th,
+td {
+	padding: 0.25rem 0.8rem 0.25rem 0;
+	border-bottom: 1px solid var(--line);
+	text-align: left;
+	vertical-align: top;
+	font-weight: 400;
+}
+thead th {
+	color: var(--quiet);
+}
+tbody th {
+	width: 14rem;
+}
+.more th,
+.more td {
+	color: var(--quiet);
+}
+button {
+	margin: 0 0.35rem 0.2rem 0;
+	padding: 0.1rem 0.55rem;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--panel);
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+button:hover {
+	border-color: var(--text);
+}
+small {
+	color: var(--quiet);
+}
+span.bad {
+	color: var(--bad);
+}
+:focus-visible {
+	outline: 3px solid #45e0cb;
+	outline-offset: 2px;
+}
