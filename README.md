@@ -2,7 +2,7 @@
 
 handOs lets you control a Linux desktop with your hands through a webcam, and lets you write what your hands do in a small script. A Python tracker runs MediaPipe on the camera frames and sends hand landmarks over a Unix socket to a Rust daemon. The daemon recognises gestures, runs your [Luau](https://luau.org) script, draws on a click-through overlay, plays sounds, and drives the pointer and the keyboard.
 
-> **Status: milestones M1 to M4 are implemented.** M1 is the pointer, M2 the scripts, M3 the canvas (things that hang in the air and can be picked up), M4 flows, sound and the interface to providers. The measurements in `docs/m1-results.md` that need a person at the desk are still open. M5 (a native tracker, learned poses) has not begun.
+> **Status: milestones M1 to M4 are implemented.** M1 is the pointer, M2 the scripts, M3 the canvas (things that hang in the air and can be picked up), M4 flows, sound and providers (speech, language models). The measurements in `docs/m1-results.md` that need a person at the desk are still open. M5 (a native tracker, learned poses) has not begun.
 
 ## What it does
 
@@ -210,7 +210,7 @@ permissions:                     # ceilings for every script, yours included
 audio:
   max_seconds: 60                # longest recording
   sound: true
-providers: {}
+providers: {}                    # see Providers
 packages: {}                     # see Packages
 ```
 
@@ -242,6 +242,25 @@ end)
 ```
 
 `handos api` prints everything there is, with examples; the standard library (`h.std`) is Luau too and yours to copy: `handos api --std pointer`. A script that raises errors, runs too long or takes too much memory is stopped without harming the session: buttons and keys are let go, its items disappear, and the log (`handos logs`) says why.
+
+### Providers
+
+A provider is a program that answers questions for scripts, such as "what was said" or "complete this". Two are included:
+
+```bash
+uv tool install ./providers/whisper   # speech to text on this machine
+uv tool install ./providers/openai    # any OpenAI-compatible server: text, and speech to text
+```
+
+```yaml
+providers:
+  stt: { command: [handos-provider-whisper, --model, base] }
+  llm:
+    command: [handos-provider-openai, --base-url, 'http://localhost:11434/v1', --model, 'llama3.2']
+    # secrets: [OPENAI_API_KEY]     # from secrets.yaml, see below
+```
+
+Scripts call them by name: `h.provider("llm"):call("complete", { prompt = "…" })`. The daemon starts them when they are needed, talks JSON-RPC over their standard input and output, and gives them only the secrets listed. Secrets are `NAME: value` lines in `~/.config/handos/secrets.yaml` (mode 0600), or `HANDOS_SECRET_NAME` in the daemon's environment.
 
 ### Packages
 
@@ -333,7 +352,7 @@ What the suites cover:
 | `handos-host` `tests/recordings.rs` | The starter script with a real person's hands: 49 of 50 clicks, 46 of 50 words plucked off a finger, waking, every way a drag can end |
 | `handos-host` `tests/scenarios.rs` | Every choreography in `scenarios/` with its script, at two speeds |
 | `handos` `tests/` | The real binary: commands and exit codes, the control socket, applying, refusing and rolling back scripts, a daemon that dies on a bad script and comes back with the last good one |
-| `trackers/mediapipe-py` | `uv run pytest` |
+| `trackers/mediapipe-py`, `providers/*` | `uv run pytest` in each |
 
 The `daemon` integration test runs a small Python 3 script as its stub tracker, so `python3` must be on PATH for `cargo test`.
 
@@ -373,6 +392,7 @@ crates/
 runtime/                     the starter script, the standard library and the type definitions, all Luau
 examples/                    scripts to try and to copy from
 scenarios/                   choreographies for two hands, for the tests and `handos trace render`
+providers/                   speech and language models as separate programs (uv projects)
 trackers/mediapipe-py/       the Python MediaPipe tracker (uv project)
 traces/                      recorded traces used by the tests
 packaging/systemd/           the user service
