@@ -30,6 +30,10 @@ libc = "0.2"
 proptest = "1.12"
 cosmic-text = "0.19"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+cpal = "0.18"
+ureq = "3.6"
+rustix = { version = "1", features = ["time"] }
+tempfile = "3"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
