@@ -1,8 +1,31 @@
 # handOs
 
-handOs lets you control a Linux desktop with your hands through a webcam. A Python tracker runs MediaPipe on camera frames and sends hand landmarks over a Unix socket to a Rust daemon. The daemon conditions the landmarks, recognises gestures, and drives the pointer.
+handOs lets you control a Linux desktop with your hands through a webcam, and lets you write what your hands do in a small script. A Python tracker runs MediaPipe on the camera frames and sends hand landmarks over a Unix socket to a Rust daemon. The daemon recognises gestures, runs your [Luau](https://luau.org) script, draws on a click-through overlay, plays sounds, and drives the pointer and the keyboard.
 
-> **Status: milestone M1 (pointer) is feature complete; its exit tests are next.** The daemon draws hand skeletons on a click-through overlay and drives the pointer: move, pinch click, drag, right click and scroll, with an open-palm wake and a fist sleep. It reads `handos.yaml`, answers on a control socket (`handos status`, `toggle`, `pause`, …), calibrates to your reach and pinch (`handos calibrate`), and checks the machine (`handos doctor`). What is left for M1 is the measurements in `docs/m1-results.md` that need a person at the desk. The plan is `.claude/PRPs/plans/handos-m1-pointer.plan.md`.
+> **Status: milestones M1 to M4 are implemented.** M1 is the pointer, M2 the scripts, M3 the canvas (things that hang in the air and can be picked up), M4 flows, sound and the interface to providers. The measurements in `docs/m1-results.md` that need a person at the desk are still open. M5 (a native tracker, learned poses) has not begun.
+
+## What it does
+
+Out of the box your hand is a mouse: it points, clicks, drags and scrolls ([gestures](#using-it)). Everything beyond that is a script, and the pointer itself is one too. `examples/` has three:
+
+| Script | What happens |
+|---|---|
+| [`air_strings.luau`](examples/air_strings.luau) | Pinch with both hands and pull them apart: a glowing string hangs in the air. Flick it and it sounds; its length is its note. |
+| [`five_words.luau`](examples/five_words.luau) | Touch your palm and speak a thought. Five words appear on your fingertips; pull one off, put it anywhere, type it with a double pinch. |
+| [`lasso_screenshot.luau`](examples/lasso_screenshot.luau) | Draw a loop around something on the screen, and carry the cut-out picture away. |
+
+```bash
+handos daemon &                                # or as a service, see below
+handos preview examples/air_strings.luau       # try it; Ctrl+C ends it
+handos apply examples/lasso_screenshot.luau    # the other two act on the desktop, which a preview does not
+handos rollback                                # back to what ran before
+```
+
+To see them without a camera and without a desktop, have a choreography from `scenarios/` performed into a video (needs `ffmpeg`):
+
+```bash
+handos trace render scenarios/air_strings.json --out strings.mp4
+```
 
 ## How it fits together
 
@@ -13,8 +36,10 @@ handOs lets you control a Linux desktop with your hands through a webcam. A Pyth
             handos daemon (Rust)
                  ├─ spawns the tracker and restarts it if it stalls or exits
                  ├─ validates packets (protocol version, size, shape)
-                 ├─ optionally records them to a .htrace file
-                 ├─ hands → gestures → virtual pointer and layer-shell overlay
+                 ├─ hands → gestures → your script (Luau, on its own thread)
+                 ├─ canvas → click-through overlay (Wayland layer shell, drawn with Vulkan)
+                 ├─ virtual pointer and keyboard, clipboard, windows, screenshots
+                 ├─ sound, microphone, HTTP, providers (separate programs)
                  └─ control socket: $XDG_RUNTIME_DIR/handos/control.sock (JSON-RPC, used by the CLI)
 ```
 
@@ -24,8 +49,11 @@ The daemon starts the tracker itself. You don't run the two side by side.
 
 | Need | Version | Notes |
 |---|---|---|
-| Linux | any recent | Uses Unix sockets, `flock` and `XDG_RUNTIME_DIR`. The daemon needs a Wayland compositor with wlr layer shell and virtual pointer manager version 2. Hyprland is the target desktop. `--headless` needs neither. |
-| Rust | stable (pinned by `rust-toolchain.toml`) | Developed with 1.99. `rustup` installs rustfmt and clippy automatically. |
+| Linux | any recent | Uses Unix sockets, `flock` and `XDG_RUNTIME_DIR`. `--headless` needs no desktop. |
+| Desktop | Wayland | A compositor with wlr layer shell and virtual pointer manager version 2, such as Hyprland (the target), Sway or labwc; GNOME and KDE have no such pointer. |
+| Build packages | | A C++ compiler (for Luau), `pkg-config`, and the headers of ALSA, Wayland and libxkbcommon. Arch: `base-devel alsa-lib wayland libxkbcommon`. Debian: `build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev`. Fedora: `gcc-c++ pkgconf alsa-lib-devel wayland-devel libxkbcommon-devel`. |
+| Sound | PipeWire, PulseAudio or ALSA | Plays through ALSA; if that reaches no sound server, through `pw-cat` or `pacat`. Without any of them handOs is silent and scripts still run. |
+| Rust | stable (pinned by `rust-toolchain.toml`) | Developed with 1.101. `rustup` installs rustfmt and clippy automatically. |
 | Python | 3.12 or newer | For the tracker. The stub tracker in one Rust test runs on any `python3`. |
 | [uv](https://docs.astral.sh/uv/) | 0.12 | Manages the tracker's virtualenv and lockfile. |
 | Webcam | V4L2 device | `/dev/video0` by default. Your user must be able to read it, which usually means being in the `video` group. |
@@ -47,6 +75,8 @@ uv tool install ./trackers/mediapipe-py
 ```
 
 `uv tool install` puts `handos-tracker-mp` in `~/.local/bin`. If that directory isn't on your PATH, run `uv tool update-shell` and open a new shell. Otherwise the daemon fails with `could not start tracker`.
+
+To update, run `git pull` and both commands again, and restart the daemon. The daemon and the tracker belong together, so don't update only one.
 
 If you'd rather not install the tracker globally, create its virtualenv in place and point the daemon at it (see [Run](#run)):
 
@@ -92,7 +122,7 @@ Press Ctrl+C (or send SIGTERM) to stop. On startup the daemon:
 5. accepts packets only from the process it spawned or its descendants (checked with the peer PID), so a tracker started through a wrapper such as `uv run` works,
 6. unless `--headless`, connects to the Wayland display and picks one Vulkan driver (the Intel, else AMD, GPU's).
 
-If the tracker fails to connect within 30 s or stops sending frames for 1 s, the daemon kills its whole process group and starts a new one, waiting 1, 2, then 5 s between attempts. Whenever the tracker goes away, on sleep, pause, shutdown, and after an internal panic, the daemon first releases any held button and clears the overlay.
+If the tracker fails to connect within 30 s or stops sending frames for 1 s, the daemon kills its whole process group and starts a new one, waiting 1, 2, then 5 s between attempts. A tracker that is told to turn the camera off has 3 s to confirm that it did, or it is killed as well. Whenever the tracker goes away, on sleep, pause, shutdown, and after an internal panic, the daemon first releases any held button and clears the overlay.
 
 ### Using it
 
@@ -101,13 +131,13 @@ Wake handOs with an open palm held toward the camera for half a second (either h
 | Gesture (right hand) | Action |
 |---|---|
 | Move the hand | The pointer sits between the thumb, index and middle fingertips; while you pinch it holds still and moves only with the wrist, so clicks land where you aimed |
-| Quick thumb–index pinch | Left click (on release) |
-| Thumb–index pinch held or moved | Drag |
-| Quick thumb–middle pinch | Right click |
-| Thumb–middle pinch held, then move up or down | Scroll |
+| Quick thumb–index pinch | Left click, on release, where the pointer was when the fingers closed |
+| Thumb–index pinch held or moved | Drag, once the hand has come a little way; until then it is a slow click |
+| Thumb–middle pinch | Right click |
+| Thumb–middle pinch, then move up or down | Scroll |
 | Fist held 1 s, or 30 s without hands | Sleep |
 
-A pinch reads the fingers' speed as well as their distance: closing them quickly starts it early, and opening them quickly lets go at once, measured from how far that pinch closed. Pinches are measured in the hand's own wrist-fixed frame (wrist at the origin, middle knuckle straight up), so turning the hand does not change them. The top corners show each visible hand in that frame (right hand top-right, left hand top-left), upright and still, with the thumb-to-index and thumb-to-middle lines turning green while a left or right click is on. Hand lines are white on a dark rim, so they read as dark on bright windows and light on dark ones.
+A pinch reads the fingers' speed as well as their distance: closing them quickly starts it early, and opening them wide lets go at once. A small gap has to show in two pictures, because the camera sees one now and then that is not there. The filters below hold the pointer still, but a pinch does not wait for them. Pinches are measured in the hand's own wrist-fixed frame (wrist at the origin, middle knuckle straight up), so turning the hand does not change them. The top corners show each visible hand in that frame (right hand top-right, left hand top-left), upright and still, with the thumb-to-index and thumb-to-middle lines turning green while a left or right click is on. Hand lines are white on a dark rim, so they read as dark on bright windows and light on dark ones.
 
 ### Calibrate
 
@@ -142,7 +172,7 @@ If Hyprland places the screens differently, `handos layout` then prints the `mon
 
 ### Settings
 
-`~/.config/handos/handos.yaml` is optional; every key has a default. Parsing is strict: unknown keys, duplicate keys, anchors, custom tags and YAML 1.1 booleans (`yes`/`no`) are errors, and keys from later milestones (`limits`, `permissions`, `providers`, `packages`) are rejected with the milestone that brings them.
+`~/.config/handos/handos.yaml` is optional; every key has a default. Parsing is strict: unknown keys, duplicate keys, anchors, custom tags and YAML 1.1 booleans (`yes`/`no`) are errors.
 
 ```yaml
 tracker:
@@ -168,8 +198,54 @@ pointer:
 clutch:
   wake: both                     # gesture | hotkey | both; hotkey also turns the camera off asleep
 control:
-  eval: false                    # accepted for M2
+  eval: true                     # allow `handos eval`
+limits:                          # for every script
+  vm_memory_mib: 64
+  turn_soft_ms: 2                # a warning
+  turn_hard_ms: 50               # the script is interrupted
+permissions:                     # ceilings for every script, yours included
+  process_spawn: false           # the only one that is off by default
+  # input_pointer, input_keyboard, clipboard_read, clipboard_write, screen_capture, windows_read,
+  # windows_focus, audio_record, audio_play, control, net, provider, secret, fs_read
+audio:
+  max_seconds: 60                # longest recording
+  sound: true
+providers: {}
+packages: {}                     # see Packages
 ```
+
+`handos apply` reads this file again, too; the tracker is restarted only if its section changed.
+
+### Scripts
+
+```bash
+handos init       # writes ~/.config/handos/init.luau, handos.yaml and the types for your editor
+handos check      # looks for mistakes: loads the script without a daemon, and runs luau-lsp if installed
+handos preview    # runs it on the real overlay; clicks and keys are only announced
+handos apply      # makes it live, or leaves everything as it was if it does not load
+handos rollback   # back to the last script that worked
+```
+
+`check`, `preview` and `apply` take a file or a folder with an `init.luau` instead of your own. `handos apply --watch` applies again whenever you save.
+
+A script says what should happen when. This one hangs a note in the air at a peace sign:
+
+```lua
+--!strict
+local h, g = handos, handos.gesture
+
+h.std.setup({ pointer = true, clutch = true, items = true }) -- the defaults
+
+h.on(g.pose({ hand = h.hand.right, is = "peace" }):hold(0.4), function(e)
+	h.std.note({ text = "hello", at = e.point }) -- pinch it to carry it
+end)
+```
+
+`handos api` prints everything there is, with examples; the standard library (`h.std`) is Luau too and yours to copy: `handos api --std pointer`. A script that raises errors, runs too long or takes too much memory is stopped without harming the session: buttons and keys are let go, its items disappear, and the log (`handos logs`) says why.
+
+### Packages
+
+`handos pkg add <git-url>[@rev]` clones somebody else's script, pins it, and grants it nothing. It runs with the capabilities you allow one by one: `handos grant <package> <capability>`. What a package may do is listed when it is added and by `handos pkg list`.
 
 ### Run as a service, with a hotkey
 
@@ -192,7 +268,7 @@ bind = SUPER, H, exec, handos toggle
 
 | Command | What it does |
 |---|---|
-| `handos daemon [--tracker PATH] [--record FILE] [--headless] [--replay FILE [--speed X]]` | Run the daemon. `--record` also writes every valid tracker packet to `FILE`. `--headless` runs without drawing or moving the pointer. `--replay` plays a trace instead of starting the tracker. |
+| `handos daemon [--tracker PATH] [--record FILE] [--headless] [--replay FILE [--speed X]]` | Run the daemon. `--record` also writes every valid tracker packet to `FILE`. `--headless` runs without drawing or moving the pointer. `--replay` plays a trace or a choreography instead of starting the tracker. |
 | `handos status` | The running daemon's state as JSON: mode, tracker state and rate, outputs, target, Vulkan driver, calibration in use. |
 | `handos toggle`, `sleep`, `wake` | Change the mode. Prints the new mode. |
 | `handos pause`, `resume` | Turn the camera off and on. The mode is kept. |
@@ -202,10 +278,16 @@ bind = SUPER, H, exec, handos toggle
 | `handos bench` | Against the running daemon: 20 s asleep, then 20 s with hands up. Prints CPU of daemon, tracker and compositor, daemon RSS, frame rate and capture → draw latency, and writes JSON to `bench/`. |
 | `handos bench --jitter TRACE [--windows REPS.json] [--output WxH]` | Offline: replay a trace and report pointer jitter (px RMS) over the `hold` windows. |
 | `handos trace record FILE [--seconds S]` | Ask the running daemon to record its tracker packets until Ctrl+C or `S` seconds. |
-| `handos trace replay FILE [--speed X] [--headless] [--awake]` | Play a trace through the pipeline on its own clock. `--speed 0` plays as fast as possible. Without `--headless`, the skeletons appear and **the system pointer moves**. `--awake` starts awake. |
+| `handos trace replay FILE [--speed X] [--headless] [--awake]` | Play a trace through your script on its own clock. `--speed 0` plays as fast as possible. Without `--headless`, the overlay appears and **the system pointer moves**. `--awake` starts awake. |
+| `handos trace render FILE --out VIDEO [--script S] [--size WxH] [--background B] [--captions]` | Turn a trace, or a choreography from `scenarios/`, into a video with sound. `B` is a colour, a picture or a video. Touches nothing on the desktop. `--events LIST` also writes down every click, key, note and log line, `--camera FILM` puts the film the hands come from behind them, and `--scene FILE` takes the script and the answers from a choreography. |
+| `handos init`, `check`, `apply [--watch]`, `preview`, `rollback` | Work on your script ([Scripts](#scripts)). |
+| `handos api [--types \| --std MODULE]` | The scripting reference, the Luau type definitions, or the source of a standard-library module. |
+| `handos eval CODE`, `mode [NAME]` | Run a line of Luau in the daemon; print or set the mode. |
+| `handos inspect [--json]`, `logs [-f]`, `hud on\|off` | Watch gesture scores and processes live, read what scripts log, show the debug overlay. |
+| `handos pkg add\|remove\|update\|list`, `grant`, `revoke` | Scripts by other people ([Packages](#packages)). |
 | `handos --help`, `handos <cmd> --help` | Usage. |
 
-Every command takes `--config FILE`. Exit codes: 0 success, 1 error, 2 usage error, 3 the daemon is not running. Recording never overwrites: if `FILE` exists, the command fails.
+Every command takes `--config FILE`. Exit codes: 0 success, 1 error, 2 usage error, 3 the daemon is not running, 4 the scripts have mistakes, 5 the daemon refused them, 6 a capability is denied. Recording never overwrites: if `FILE` exists, the command fails.
 
 ### Logging
 
@@ -235,8 +317,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 
 # Python tracker tests
-cd trackers/mediapipe-py
-uv run pytest
+(cd trackers/mediapipe-py && uv run pytest)
 ```
 
 What the suites cover:
@@ -244,13 +325,15 @@ What the suites cover:
 | Suite | Checks |
 |---|---|
 | `handos-proto` tests and `tests/golden/` | Frame encoding round-trips (proptest) and a golden packet, `two_hands.bin`, that the Python encoder must also reproduce byte for byte |
-| `handos-hands` `tests/replay.rs` | Hand identity, outlier rejection, 1€ filter and prediction on recorded traces |
-| `handos-gesture` `tests/actions.rs`, `tests/replay.rs` | Wake/sleep clutch, pinch click vs drag, scroll and claims, plus a replay of `pluck-good.htrace` |
-| `handos` unit tests | Settings parsing and rejections, calibration and its precedence, the pressed-set guard, the JSON-RPC framing, the bench maths |
-| `handos` `tests/daemon.rs` | Starts the real binary with a stub tracker, sends one bad packet and one valid frame, and checks that only the valid one is recorded and the socket is released |
-| `handos` `tests/cli.rs` | Exit codes, a bad settings file, `doctor` without a display, and the control socket against a headless daemon replaying a trace, including a calibration capture |
-| `handos` `tests/replay.rs` | The recorded traces replay intact; the pipeline draws only on the focused output; 49 of 50 recorded clicks fire inside their windows; every release path leaves no button down |
-| `trackers/mediapipe-py/tests` | Packet encoding against the Rust golden packet, camera handedness label conversion, and track IDs that survive reordering and brief dropout |
+| `handos-hands` | Hand identity, outlier rejection, 1€ filter and prediction on recorded traces |
+| `handos-gesture` `tests/engine*` | The trigger engine: taps, holds, sequences, claims, modes, lost hands, random input (proptest), and 50 recorded clicks |
+| `handos-scene`, `handos-render` | Canvas items, grabbing, tethers, strings that swing; the pictures themselves (software renderer, and the shaders with a software Vulkan driver if there is one) |
+| `handos-script` | The scripting API with fake hands, flows, reloading, limits, scripts that try to do harm, and the type definitions against the live API |
+| `handos-services`, `handos-platform-wayland` | Sound, HTTP, providers, files; typing any text with a keymap of its own, screenshots, the clipboard |
+| `handos-host` `tests/recordings.rs` | The starter script with a real person's hands: 49 of 50 clicks, 46 of 50 words plucked off a finger, waking, every way a drag can end |
+| `handos-host` `tests/scenarios.rs` | Every choreography in `scenarios/` with its script, at two speeds |
+| `handos` `tests/` | The real binary: commands and exit codes, the control socket, applying, refusing and rolling back scripts, a daemon that dies on a bad script and comes back with the last good one |
+| `trackers/mediapipe-py` | `uv run pytest` |
 
 The `daemon` integration test runs a small Python 3 script as its stub tracker, so `python3` must be on PATH for `cargo test`.
 
@@ -275,13 +358,21 @@ uv run --project trackers/mediapipe-py python tools/convert_spike_trace.py old.j
 
 ```
 crates/
-  handos/                    the binary: CLI, daemon loop, tracker process, trace commands, per-frame pipeline
-  handos-proto/              wire protocol: HandFrame encoding, control messages, .htrace files
+  handos/                    the binary: CLI, daemon loop, tracker process, settings, packages
+  handos-host/               one handOs without threads, clock or devices: the daemon, the renderer and the tests run it
+  handos-script/             the Luau runtime: API, flows, generations, limits
+  handos-gesture/            the trigger engine, pinches, how the hand box maps onto the screen
+  handos-scene/              the canvas: items, grabbing, strings, sparks
+  handos-render/             display lists, text and images, drawn with Vulkan or in software
+  handos-services/           sound, microphone, HTTP, providers, files, secrets
+  handos-model/              the types they all share: triggers, items, commands, events
   handos-hands/              hand conditioning: stable identity, outliers, 1€ filter, prediction, features
-  handos-gesture/            pure gesture state machines: clutch, pinch phases, pointer mapping, claims
-  handos-render/             display list, skeleton drawing and the wgpu backend
-  handos-platform/           Overlay and Input traits plus recording fakes (feature `fake`)
-  handos-platform-wayland/   Wayland backend: overlay, virtual pointer, Vulkan driver choice, Hyprland focus
+  handos-proto/              wire protocol: HandFrame encoding, control messages, .htrace files
+  handos-platform/           what a desktop must offer, plus recording fakes (feature `fake`)
+  handos-platform-wayland/   Wayland: overlay, pointer, keyboard, clipboard, screenshots, Hyprland windows
+runtime/                     the starter script, the standard library and the type definitions, all Luau
+examples/                    scripts to try and to copy from
+scenarios/                   choreographies for two hands, for the tests and `handos trace render`
 trackers/mediapipe-py/       the Python MediaPipe tracker (uv project)
 traces/                      recorded traces used by the tests
 packaging/systemd/           the user service
@@ -306,6 +397,8 @@ The M0 spikes were deleted at the end of M1; their write-up and raw results are 
 | `cannot open camera /dev/video0` | Wrong device or no permission. List devices with `v4l2-ctl --list-devices` and check you're in the `video` group. |
 | `model SHA-256 mismatch` | The downloaded model is corrupt or has changed upstream. Delete `~/.local/share/handos/models/hand_landmarker.task` and restart. |
 | `ignoring malformed tracker packet` with `incompatible tracker protocol N` or `unsupported HandFrame protocol version N` | The tracker and daemon come from different versions. The daemon keeps running but drops every frame, logging this at most once per second. Reinstall the tracker from this checkout. |
+| My script does nothing, or stopped | `handos logs` says why; `handos inspect` shows the scores of every gesture while you move. |
+| No sound | `handos logs` says why (`no sound output: …`). With PipeWire, installing its ALSA plugin (`pipewire-alsa`) helps most often. |
 | Low fps in `tracker status` | MediaPipe on CPU takes about 30 ms per frame on a 2018 laptop, which limits it to about 15 fps there (see `docs/m0-spike-results.md`). A `performance` CPU governor helps. |
 
 ## License
