@@ -191,9 +191,11 @@ Example: `handos trace replay gestures.htrace --headless --awake --speed 0`.
 | `--scene JSON` | Supply the choreography for a recording, including its script and provider replies. |
 | `--script PATH` | Override the script with a Luau file or a directory containing `init.luau`. Otherwise use the choreography's script when available, the built-in starter for a choreography without one, or your project scripts for a trace without a scene. |
 | `--size WIDTHxHEIGHT` | Video size in pixels. Defaults to `1920x1080`. Both dimensions must be even. Width is 64–7680 and height is 64–4320. |
+| `--desktop HEIGHT` | Height of the desktop in the video, in logical pixels from 240 to 4320. Defaults to `1080`. A lower one makes everything that scripts draw larger, which keeps a small video readable. |
 | `--fps N` | Output frames per second, 1–240 inclusive. Defaults to 60. |
 | `--background B` | Colour, image or video behind the overlay. Defaults to `#0d1117`. Quote hex colours in the shell. |
 | `--camera FILM` | Use the source camera film as the mirrored backdrop. Cannot be combined with an explicit `--background`. |
+| `--awake` | Start awake. A trace always does. A choreography otherwise has to wake handOs with a gesture that the script allows. |
 | `--captions` | Include instructions as captions when rendering a choreography directly. Off by default. |
 
 Example: `handos trace render gestures.htrace -o demo.mp4 --events events.jsonl`.

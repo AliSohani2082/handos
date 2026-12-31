@@ -12,7 +12,7 @@ use handos_model::{item::TextAlign, service::Sound};
 use handos_platform::DisplayList;
 use handos_proto::HandFrame;
 use handos_render::{Canvas, Measure as _, Panel, Prim, TextEngine, TextRun};
-use handos_script::Bundle;
+use handos_script::{Bundle, Ceilings};
 use handos_services::{HostServices, Synth, wav};
 use serde_json::{Value, json};
 
@@ -28,16 +28,20 @@ const CAMERA_FPS: u32 = 30;
 const SAMPLE_RATE: u32 = 48_000;
 /// From the tracker to the screen, on top of what the tracker itself takes.
 const DELIVERY_US: u64 = 3_000;
-/// The desktop is this many logical pixels high, whatever the size of the video, so that a script
-/// always has the same room.
-const DESKTOP_HEIGHT: f32 = 1080.0;
 
 pub struct RenderOptions {
     pub config: Config,
     pub bundle: Bundle,
     /// What scripts read as `h.config`.
     pub settings: Value,
+    /// What `permissions:` allows.
+    pub ceilings: Ceilings,
+    /// Do not wait for the choreography to wake it.
+    pub awake: bool,
     pub size: [u32; 2],
+    /// The desktop is this many logical pixels high, whatever the size of the video, so that a
+    /// script always has the same room.
+    pub desktop_height: f32,
     pub fps: u32,
     pub behind: Behind,
     /// Write what the choreography says at the bottom of the picture.
@@ -125,8 +129,8 @@ pub fn render(performance: &Performance, options: RenderOptions) -> Result<()> {
         (1..=240).contains(&options.fps),
         "1 to 240 pictures a second"
     );
-    let scale = height as f32 / DESKTOP_HEIGHT;
-    let desktop = [width as f32 / scale, DESKTOP_HEIGHT];
+    let scale = height as f32 / options.desktop_height;
+    let desktop = [width as f32 / scale, options.desktop_height];
     let behind = match &options.behind {
         Behind::Background(what) => Backdrop::open(what, options.size, options.fps)?,
         Behind::Camera(film) => {
@@ -139,9 +143,10 @@ pub fn render(performance: &Performance, options: RenderOptions) -> Result<()> {
     let stand_in = StandIn::new(answers.unwrap_or_default(), Some(options.services));
     let start_us = first.t_capture_us;
     let mut inline = Inline::new(options.config, options.settings, stand_in, studio, start_us);
+    inline.runtime.permit(options.ceilings);
     inline.load(options.bundle)?;
-    // A choreography wakes handOs itself.
-    if scenario.is_none() {
+    // A choreography wakes handOs itself, unless it is told otherwise.
+    if scenario.is_none() || options.awake {
         inline.host.wake(start_us, &mut inline.desktop);
     }
 
