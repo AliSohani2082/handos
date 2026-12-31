@@ -10,7 +10,7 @@ use std::{
 };
 
 use handos_model::{
-    ApiError, Id,
+    ApiError, Code, Id,
     event::Reply,
     service::{AudioClip, Done, Meter, RecordOptions},
 };
@@ -27,8 +27,11 @@ const RATES: std::ops::RangeInclusive<u32> = 4000..=192_000;
 const VERDICT: Duration = Duration::from_millis(20);
 /// How much longer than its sound a recording may take, because devices begin late.
 const LATE: Duration = Duration::from_secs(1);
-/// How long `stop` waits for the last samples.
+/// How long `stop` waits for a device that is still opening.
 const HAND_OVER: Duration = Duration::from_millis(200);
+/// How long it waits for what was heard. That is there in a moment, but on a busy computer the
+/// recording's thread may not get to run.
+const BUSY: Duration = Duration::from_secs(3);
 /// Recordings that ended by themselves and that nobody has asked for yet.
 const KEPT: usize = 4;
 const BLOCK: usize = 256;
@@ -163,18 +166,26 @@ impl Microphone {
             .filter(|r| !r.taken.swap(true, Ordering::AcqRel))
             .ok_or_else(|| ApiError::invalid("this recording was already stopped"))?;
         recording.stop();
-        if let Some(err) = recording.wait(HAND_OVER, |phase| matches!(phase, Phase::Ended(_))) {
+        let failed = recording
+            .wait(HAND_OVER, |phase| matches!(phase, Phase::Ended(_)))
+            .or_else(|| recording.wait(BUSY, |phase| !matches!(phase, Phase::Running)));
+        if let Some(err) = failed {
             return Err(err);
         }
         let phase = lock(&recording.phase);
-        Ok(match &*phase {
-            Phase::Ended(clip) => clip.clone(),
-            // The device takes its time to open; so far there is nothing to hear.
-            _ => Arc::new(AudioClip {
+        match &*phase {
+            Phase::Ended(clip) => Ok(clip.clone()),
+            Phase::Failed(err) => Err(err.clone()),
+            Phase::Running => Err(ApiError::new(
+                Code::Timeout,
+                "the recording did not end in time",
+            )),
+            // So far there is nothing to hear.
+            Phase::Opening { .. } => Ok(Arc::new(AudioClip {
                 sample_rate: recording.options.sample_rate,
                 samples: Vec::new(),
-            }),
-        })
+            })),
+        }
     }
 
     pub fn cancel(&self, id: Id) {
@@ -393,8 +404,6 @@ impl Loudness {
 mod tests {
     use std::sync::mpsc::{self, Receiver};
 
-    use handos_model::Code;
-
     use super::*;
     use crate::audio::pipe;
 
@@ -479,6 +488,24 @@ mod tests {
         assert!((0.25..1.5).contains(&clip.seconds()), "{clip:?}");
         assert!(ended.recv_timeout(Duration::from_secs(5)).unwrap().is_ok());
         assert!(threads.wait(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn a_busy_computer_does_not_cost_the_recording() {
+        let (microphone, _, _) = microphone(5.0);
+        let meter = microphone.record(Id(1), options(60.0), done().0).unwrap();
+        while meter.elapsed.get() < 0.3 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let recording = microphone.get(Id(1)).unwrap();
+        // Its thread cannot hand over the sound until this is free.
+        let phase = lock(&recording.phase);
+        std::thread::scope(|scope| {
+            let clip = scope.spawn(|| microphone.stop(Id(1)).unwrap());
+            std::thread::sleep(HAND_OVER + Duration::from_millis(100));
+            drop(phase);
+            assert!(clip.join().unwrap().seconds() > 0.25);
+        });
     }
 
     #[test]
