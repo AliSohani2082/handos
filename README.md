@@ -37,7 +37,7 @@ handos trace render scenarios/air_strings.json --out strings.mp4
                  ├─ spawns the tracker and restarts it if it stalls or exits
                  ├─ validates packets (protocol version, size, shape)
                  ├─ hands → gestures → your script (Luau, on its own thread)
-                 ├─ canvas → click-through overlay (Wayland layer shell, drawn with Vulkan)
+                 ├─ canvas → click-through overlay (Wayland layer shell and Vulkan, or X11)
                  ├─ virtual pointer and keyboard, clipboard, windows, screenshots
                  ├─ sound, microphone, HTTP, providers (separate programs)
                  └─ control socket: $XDG_RUNTIME_DIR/handos/control.sock (JSON-RPC, used by the CLI)
@@ -50,7 +50,7 @@ The daemon starts the tracker itself. You don't run the two side by side.
 | Need | Version | Notes |
 |---|---|---|
 | Linux | any recent | Uses Unix sockets, `flock` and `XDG_RUNTIME_DIR`. `--headless` needs no desktop. |
-| Desktop | Wayland | A compositor with wlr layer shell and virtual pointer manager version 2, such as Hyprland (the target), Sway or labwc; GNOME and KDE have no such pointer. |
+| Desktop | Wayland or X11 | On Wayland, a compositor with wlr layer shell and virtual pointer manager version 2, such as Hyprland (the target), Sway or labwc; GNOME and KDE have no such pointer. On X11, a window manager that composites, such as XFCE's; the overlay is drawn by the processor there. |
 | Build packages | | A C++ compiler (for Luau), `pkg-config`, and the headers of ALSA, Wayland and libxkbcommon. Arch: `base-devel alsa-lib wayland libxkbcommon`. Debian: `build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev`. Fedora: `gcc-c++ pkgconf alsa-lib-devel wayland-devel libxkbcommon-devel`. |
 | Sound | PipeWire, PulseAudio or ALSA | Plays through ALSA; if that reaches no sound server, through `pw-cat` or `pacat`. Without any of them handOs is silent and scripts still run. |
 | Rust | stable (pinned by `rust-toolchain.toml`) | Developed with 1.101. `rustup` installs rustfmt and clippy automatically. |
@@ -103,7 +103,7 @@ The file is checked against a pinned SHA-256 every time it loads. If the check f
 handos doctor
 ```
 
-`doctor` needs no daemon. It checks that `handos.yaml` parses, that the Wayland compositor offers the layer shell and the virtual pointer (version 2), which Vulkan driver is chosen and that it opens, that the tracker is on PATH, that the model file matches its pinned SHA-256, and that the camera delivers at least 24 fps (below that the room is usually too dark). It prints one line per check and exits 1 if a required one fails. While the daemon runs it owns the camera, so `doctor` skips the camera check; stop the daemon to test the camera.
+`doctor` needs no daemon. It checks that `handos.yaml` parses, that the Wayland compositor offers the layer shell and the virtual pointer (version 2), which Vulkan driver is chosen and that it opens (on X11: that the server lets handOs draw and click), that the tracker is on PATH, that the model file matches its pinned SHA-256, and that the camera delivers at least 24 fps (below that the room is usually too dark). It prints one line per check and exits 1 if a required one fails. While the daemon runs it owns the camera, so `doctor` skips the camera check; stop the daemon to test the camera.
 
 ### Start the daemon
 
@@ -120,7 +120,7 @@ Press Ctrl+C (or send SIGTERM) to stop. On startup the daemon:
 3. takes an exclusive lock (a second daemon exits with `daemon already running`),
 4. listens on `tracker.sock` and `control.sock` (mode 0600), and spawns `<tracker> --socket <path> --camera … --width … --height … --fps …` in its own process group,
 5. accepts packets only from the process it spawned or its descendants (checked with the peer PID), so a tracker started through a wrapper such as `uv run` works,
-6. unless `--headless`, connects to the Wayland display and picks one Vulkan driver (the Intel, else AMD, GPU's).
+6. unless `--headless`, connects to the Wayland display and picks one Vulkan driver (the Intel, else AMD, GPU's), or to the X11 display if there is no Wayland.
 
 If the tracker fails to connect within 30 s or stops sending frames for 1 s, the daemon kills its whole process group and starts a new one, waiting 1, 2, then 5 s between attempts. A tracker that is told to turn the camera off has 3 s to confirm that it did, or it is killed as well. Whenever the tracker goes away, on sleep, pause, shutdown, and after an internal panic, the daemon first releases any held button and clears the overlay.
 
@@ -320,6 +320,38 @@ HANDOS_LOG=handos=debug,warn handos daemon
 
 The daemon logs malformed tracker packets at most once per second, so a misbehaving tracker can't flood the log.
 
+## Try it with your own hands
+
+`tools/recorder` films you while an animated figure shows how to move your hands. There are seven scenes: the pointer, all gestures, carrying things around, leaving the picture in the middle of a drag, and the three example scripts.
+
+```bash
+python3 tools/recorder/record.py        # camera and handOs on the same computer
+tools/recorder/record.sh me@server      # the camera here, the films and the tests there
+```
+
+The second one runs on the computer with the camera and needs only `ssh` and a browser there; copy that one file over. It expects handOs in `~/handos` on the server; name another folder behind the server. If the connection breaks, start it again: the page is still open and goes on with the take it could not send.
+
+The figure is your mirror image. It moves slowly, but pinches, shakes and swipes are as quick as handOs needs them, so copy those as you see them. Everything has a key:
+
+| When | Keys |
+|---|---|
+| Before a take | <kbd>Space</kbd> record, <kbd>P</kbd> see it again, <kbd>←</kbd> <kbd>→</kbd> other scene, <kbd>−</kbd> <kbd>+</kbd> speed, <kbd>V</kbd> spoken hints, <kbd>C</kbd> other camera, <kbd>E</kbd> results, <kbd>?</kbd> all keys |
+| During it | <kbd>Space</kbd> stop, <kbd>R</kbd> start over, <kbd>Esc</kbd> cancel |
+| After it | <kbd>Enter</kbd> submit, <kbd>R</kbd> redo, <kbd>Space</kbd> watch again, <kbd>S</kbd> save on this computer, <kbd>Esc</kbd> throw away |
+
+A take that you submit is tested at once with `tools/testbench`: the tracker finds your hands in the film, then handOs runs the scene without a desktop, on XFCE (X11) and on labwc (Wayland). Both desktops run in a container without a screen, and a window there writes down which clicks and keys arrive. The results show all runs side by side with your film in the corner, and what was expected beside what happened. On a desktop every click also has to land where it does without one, and handOs must not complain in its log. A test that has begun goes on when you end the recorder; what is left comes when you start it again.
+
+```bash
+python3 tools/testbench/bench.py                 # every scene you recorded
+python3 tools/testbench/bench.py --rehearse      # the choreographies themselves, without a recording
+python3 tools/testbench/bench.py pointer --desktop xfce
+python3 tools/testbench/bench.py --live --size 1024x576
+```
+
+With `--live` the film takes the place of the camera while handOs runs, so the tracker has to keep up with it. On a slow computer a small screen leaves it more time.
+
+It needs `cargo`, `uv`, `ffmpeg` and Docker; without Docker, only the run without a desktop. Your films stay in `recordings/`, which git ignores, and are never sent anywhere else.
+
 ## Tests
 
 Everything below runs without a camera or a person in front of it.
@@ -337,6 +369,14 @@ cargo fmt --all --check
 
 # Python tracker tests
 (cd trackers/mediapipe-py && uv run pytest)
+
+# The recorder and the test bench
+python3 -m unittest discover tools/recorder
+python3 -m unittest discover tools/testbench
+
+# The X11 backend with a real window manager
+docker build -t handos-testbench tools/testbench
+tools/testbench/x11.sh
 ```
 
 What the suites cover:
@@ -352,6 +392,7 @@ What the suites cover:
 | `handos-host` `tests/recordings.rs` | The starter script with a real person's hands: 49 of 50 clicks, 46 of 50 words plucked off a finger, waking, every way a drag can end |
 | `handos-host` `tests/scenarios.rs` | Every choreography in `scenarios/` with its script, at two speeds |
 | `handos` `tests/` | The real binary: commands and exit codes, the control socket, applying, refusing and rolling back scripts, a daemon that dies on a bad script and comes back with the last good one |
+| `handos-platform-x11` `tests/xfwm.rs` | The overlay, pointer, typing, clipboard and screenshots under XFCE's window manager, in a container |
 | `trackers/mediapipe-py`, `providers/*` | `uv run pytest` in each |
 
 The `daemon` integration test runs a small Python 3 script as its stub tracker, so `python3` must be on PATH for `cargo test`.
@@ -389,6 +430,7 @@ crates/
   handos-proto/              wire protocol: HandFrame encoding, control messages, .htrace files
   handos-platform/           what a desktop must offer, plus recording fakes (feature `fake`)
   handos-platform-wayland/   Wayland: overlay, pointer, keyboard, clipboard, screenshots, Hyprland windows
+  handos-platform-x11/       the same for X11
 runtime/                     the starter script, the standard library and the type definitions, all Luau
 examples/                    scripts to try and to copy from
 scenarios/                   choreographies for two hands, for the tests and `handos trace render`
@@ -396,6 +438,8 @@ providers/                   speech and language models as separate programs (uv
 trackers/mediapipe-py/       the Python MediaPipe tracker (uv project)
 traces/                      recorded traces used by the tests
 packaging/systemd/           the user service
+tools/recorder/              films your hands while you follow a figure
+tools/testbench/             plays the films to handOs on XFCE and Wayland and reports what happened
 tools/                       click-test.html (the 95/100 exit test) and one-off scripts
 docs/                        M0 spike results and M1 exit-test results
 ```
