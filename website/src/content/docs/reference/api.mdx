@@ -1,0 +1,201 @@
+---
+title: Scripting API
+description: Every function, option and type a handOs script can use.
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 3
+---
+
+import Api from '../../../components/Api.astro';
+
+These are the type definitions of this version, word for word. `handos api --types` prints the same
+text, and `handos init` puts it next to your script, so that an editor with
+[luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) completes and checks what you type. The guides
+explain the ideas behind it: start with [your first script](/scripting/first-script/).
+
+How to read them:
+
+- `name: string?` may be left out. `A | B` is one or the other. `{ string }` is a list of strings.
+- `-> Item` is what a function returns, and `-> ()` means that it returns nothing.
+- "Waits" marks a function that pauses the handler or flow until it is done.
+- "Needs" names the [capability](/reference/capabilities/) a package must have been granted.
+- Positions are pixels, x to the right and y downwards. Times are seconds, angles radians, and "hu"
+  is a hand unit, about the width of a palm.
+
+## Functions
+
+Scripts begin with `local h = handos`.
+
+### h.on
+
+Guide: [Handlers and modes](/scripting/handlers-and-modes/).
+
+<Api part="h.on" />
+
+### h.gesture
+
+Guide: [Gestures](/scripting/triggers/).
+
+<Api part="h.gesture" />
+
+### h.hand
+
+Guide: [Hands and signals](/scripting/hands-and-signals/).
+
+<Api part="h.hand" />
+
+### h.point
+
+<Api part="h.point" />
+
+### h.signal
+
+<Api part="h.signal" />
+
+### h.desktop
+
+Guide: [Desktop](/scripting/desktop/).
+
+<Api part="h.desktop" />
+
+### h.canvas
+
+Guide: [Canvas](/scripting/canvas/).
+
+<Api part="h.canvas" />
+
+### h.interact
+
+Guide: [Picking things up](/scripting/picking-up/).
+
+<Api part="h.interact" />
+
+### h.flow
+
+Guide: [Flows](/scripting/flows/).
+
+<Api part="h.flow" />
+
+### h.audio
+
+Guide: [Sound and voice](/scripting/sound-and-voice/).
+
+<Api part="h.audio" />
+
+### h.provider
+
+Guide: [Services](/scripting/services/).
+
+<Api part="h.provider" />
+
+### h.http
+
+<Api part="h.http" />
+
+### h.json
+
+<Api part="h.json" />
+
+### h.store
+
+<Api part="h.store" />
+
+### h.secret
+
+<Api part="h.secret" />
+
+### h.mode
+
+Guide: [Handlers and modes](/scripting/handlers-and-modes/).
+
+<Api part="h.mode" />
+
+### h.after
+
+<Api part="h.after" />
+
+### h.every
+
+<Api part="h.every" />
+
+### h.on_ready
+
+<Api part="h.on_ready" />
+
+### h.time
+
+<Api part="h.time" />
+
+### h.log
+
+Guide: [Debugging](/scripting/debugging/).
+
+<Api part="h.log" />
+
+### h.notify
+
+<Api part="h.notify" />
+
+### h.config
+
+<Api part="h.config" />
+
+### h.can
+
+<Api part="h.can" />
+
+### h.backend
+
+<Api part="h.backend" />
+
+### h.version
+
+<Api part="h.version" />
+
+### h.api
+
+<Api part="h.api" />
+
+### h.std
+
+Guide: [Standard library](/scripting/standard-library/).
+
+<Api part="h.std" />
+
+## Types
+
+### Gestures and bindings
+
+<Api part="Gestures and bindings" />
+
+### Hands and signals
+
+<Api part="Hands and signals" />
+
+### The desktop
+
+<Api part="The desktop" />
+
+### The canvas
+
+<Api part="The canvas" />
+
+### Interaction
+
+<Api part="Interaction" />
+
+### Flows
+
+<Api part="Flows" />
+
+### Sound and services
+
+<Api part="Sound and services" />
+
+### Modes and messages
+
+<Api part="Modes and messages" />
+
+### The standard library
+
+<Api part="The standard library" />
