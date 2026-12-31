@@ -1,0 +1,33 @@
+{
+	"title": "A dot as big as the pinch is strong",
+	"of": "c93c6f46f9009933",
+	"recipe": "93cc782c45b8918d",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Hold thumb and index finger apart"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Close them slowly, and open them again"
+		},
+		{
+			"t": 1.2,
+			"who": "handos",
+			"text": "The dot between the fingers grows as they close"
+		},
+		{
+			"t": 2.22,
+			"who": "handos",
+			"text": "Clicks the left button"
+		},
+		{
+			"t": 2.7,
+			"who": "handos",
+			"text": "It shrinks as they open"
+		}
+	]
+}

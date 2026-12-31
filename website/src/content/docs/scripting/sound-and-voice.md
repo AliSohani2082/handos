@@ -9,6 +9,7 @@ Play a short sound to acknowledge a gesture, or record speech in a flow and send
 
 Call `h.audio.play` from a handler or flow. It needs `audio.play` and a working sound output. Preview can play sound. Playback is silent if `audio.sound` is disabled in `handos.yaml`.
 
+:::example{film="sound-note"}
 ```luau
 local h = handos
 local g = h.gesture
@@ -18,6 +19,7 @@ h.on(g.pose({ is = "thumb_up" }):hold(0.5), function()
     h.audio.play({ note = "E♭5", voice = "bell", gain = 0.4 })
 end)
 ```
+:::
 
 | Option | Use |
 | --- | --- |
@@ -36,6 +38,7 @@ end)
 
 A recording exposes the live signals `rec.level` (0–1) and `rec.elapsed` (seconds). Wait for `rec.done` in a flow, then call `rec:stop()` to collect the clip once. You can also call `stop` early, or call `rec:cancel()` to discard it. An `Audio` clip exposes `duration` in seconds and `sample_rate`.
 
+:::example{film="sound-record"}
 ```luau
 local h = handos
 local g = h.gesture
@@ -48,6 +51,7 @@ h.flow("listen back", { trigger = g.pose({ is = "thumb_up" }):hold(0.5) }, funct
     h.audio.play({ clip = rec:stop() })
 end)
 ```
+:::
 
 ## Turn speech into text
 

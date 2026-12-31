@@ -9,6 +9,7 @@ Use `h.interact.grab` to make a [canvas item](/scripting/canvas/) grabbable. han
 
 Pinch the blue token with your index finger, carry it into the tray and release. The tray lights up as the token enters, then clears and removes the token on drop.
 
+:::example{film="pickup-tray"}
 ```luau
 local h = handos
 h.std.setup()
@@ -37,6 +38,7 @@ h.interact.target(tray, {
     end,
 })
 ```
+:::
 
 ## Set how an item is picked up
 

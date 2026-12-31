@@ -1,0 +1,18 @@
+{
+	"title": "Notice a hand that comes and goes",
+	"about": "The function runs only when the hand comes into view.",
+	"film": {"awake": true, "poster": 4.4},
+	"steps": [
+		{"t": 0.5, "say": "Show your right hand"},
+		{"t": 2.2, "say": "Take it away"},
+		{"t": 3.4, "say": "Show it somewhere else"}
+	],
+	"right": [
+		{"t": 0.5, "at": [0.4, 0.65], "size": 0.15, "pose": "point"},
+		{"t": 2.2},
+		{"t": 2.5, "at": [0.4, 0.95]},
+		{"t": 2.5, "gone": true},
+		{"t": 3.6, "at": [0.65, 0.6], "gone": false},
+		{"t": 5.4}
+	]
+}

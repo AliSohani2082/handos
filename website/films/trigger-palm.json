@@ -1,0 +1,19 @@
+{
+	"title": "An open palm towards the camera",
+	"about": "Turning the hand away ends it; showing the palm again starts it.",
+	"film": {"poster": 5.4, "expect": ["Wakes up"], "shows": [{"t": 5.1, "say": "The message “Open palm held towards the camera” appears"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 2.6, "say": "Turn your hand around"},
+		{"t": 3.8, "say": "Show the palm again"}
+	],
+	"right": [
+		{"t": 0, "at": [0.5, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 2.6},
+		{"t": 3.2, "turn": 180},
+		{"t": 3.8},
+		{"t": 4.4, "turn": 0},
+		{"t": 6}
+	]
+}

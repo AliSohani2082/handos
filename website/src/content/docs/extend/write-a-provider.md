@@ -90,6 +90,7 @@ For a provider that needs a key, add its name to `secrets:` in that provider ent
 
 Run `handos apply` with a script such as this one and look for `HELLO` in the daemon log.
 
+:::example{film="provider-shout"}
 ```luau
 local h = handos
 
@@ -98,6 +99,7 @@ h.on_ready(function()
     h.log.info(reply.text)
 end)
 ```
+:::
 
 A package needs `provider:shout` to make this call. Grant it only to packages you want to use this provider.
 

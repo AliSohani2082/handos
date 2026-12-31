@@ -25,6 +25,7 @@ Use `h.desktop.key("ctrl+shift+t")` for a chord. Separate names with `+`. Names 
 
 Wake handOs, then swipe left with your left hand to switch windows using the desktop's Alt+Tab shortcut.
 
+:::example{film="desktop-swipe"}
 ```luau
 local h = handos
 h.std.setup()
@@ -33,6 +34,7 @@ h.on(h.gesture.motion({ hand = h.hand.left, kind = "swipe", direction = "left" }
     h.desktop.key("alt+tab")
 end)
 ```
+:::
 
 | Keys | Accepted names |
 | --- | --- |

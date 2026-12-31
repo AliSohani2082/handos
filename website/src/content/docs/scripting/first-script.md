@@ -19,6 +19,7 @@ Install the Luau Language Server extension in VS Code. In another editor, config
 
 Replace the contents of `init.luau` with this script. Your script replaces the starter. The call to `h.std.setup()` brings back the standard pointer and wake gesture.
 
+:::example{film="first-note"}
 ```luau
 local h = handos
 h.std.setup()
@@ -27,6 +28,9 @@ h.on(h.gesture.pose({ is = "peace" }):hold(0.4), function(e)
     h.std.note({ text = "Time for a break", at = e.point })
 end)
 ```
+:::
+
+The film beside a script shows what it does; the lines below it say what you see at each moment. The hands are animated, and web services, speech and language models give a prepared answer. Everything else, from recognising the gesture to drawing the note, is handOs running the script on the page.
 
 This is most of the Luau you need:
 
@@ -48,6 +52,7 @@ handos preview
 
 Add the swipe binding so the script looks like this. This example asks the desktop to switch windows.
 
+:::example{film="first-swipe"}
 ```luau
 local h = handos
 h.std.setup()
@@ -60,6 +65,7 @@ h.on(h.gesture.motion({ kind = "swipe", direction = "left" }), function()
     h.desktop.key("alt+tab")
 end)
 ```
+:::
 
 Check and preview again. Preview runs the gestures, handlers and overlay. It prints actions such as sending a key in the terminal instead of sending them to your desktop. Sound can still play. Storage writes are announced without saving them. Calls that need a live answer, such as a screenshot, raise an error in preview. When you are ready to try the shortcut on your desktop, stop the preview and run:
 
@@ -71,6 +77,7 @@ handos apply
 
 Change the peace-sign binding to require both hands. An explicit hand on each pose makes the two peace signs part of the same trigger.
 
+:::example{film="first-both"}
 ```luau
 local h = handos
 h.std.setup()
@@ -89,6 +96,7 @@ h.on(h.gesture.motion({ kind = "swipe", direction = "left" }), function()
     h.desktop.key("alt+tab")
 end)
 ```
+:::
 
 Run `handos check` and try a preview. Then use `handos apply --watch` while editing. It applies the script and tries again when it sees file changes. Ctrl-C stops watching. To restore the previous applied version, stop the watcher and run `handos rollback`. Restore your source file separately if you want to keep editing from that version.
 

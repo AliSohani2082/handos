@@ -1,0 +1,24 @@
+{
+	"title": "A middle click with the left hand",
+	"about": "The right hand points, the left hand clicks.",
+	"film": {"expect": ["Wakes up", "Clicks the middle button"]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Point with your right hand"},
+		{"t": 2.0, "say": "Pinch quickly with your left hand"}
+	],
+	"left": [
+		{"t": 1.4, "at": [0.25, 0.75], "size": 0.15, "pose": "ready"},
+		{"t": 2.3},
+		{"t": 2.4, "pose": "pinch"},
+		{"t": 2.5},
+		{"t": 2.6, "pose": "ready"},
+		{"t": 4}
+	],
+	"right": [
+		{"t": 0, "at": [0.65, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.6, "tip": [0.62, 0.4], "pose": "ready"},
+		{"t": 4}
+	]
+}

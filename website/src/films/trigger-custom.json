@@ -1,0 +1,28 @@
+{
+	"title": "A gesture of your own",
+	"of": "86a726c9213454a0",
+	"recipe": "0f93364a24510f93",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1.2,
+			"who": "you",
+			"text": "Lean your hand to the right and hold it"
+		},
+		{
+			"t": 2.35,
+			"who": "handos",
+			"text": "The message “Right hand tilted” appears"
+		}
+	]
+}

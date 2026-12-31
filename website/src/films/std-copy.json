@@ -1,0 +1,38 @@
+{
+	"title": "The copied pointer at work",
+	"of": "3a676c21a25f4adf",
+	"recipe": "970ead5e96af40f4",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Point and pinch: a click"
+		},
+		{
+			"t": 2.09,
+			"who": "handos",
+			"text": "Clicks the left button"
+		},
+		{
+			"t": 2.6,
+			"who": "you",
+			"text": "Pinch, hold and move: drag"
+		},
+		{
+			"t": 3.46,
+			"who": "handos",
+			"text": "Drags with the left button"
+		}
+	]
+}

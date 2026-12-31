@@ -1,0 +1,18 @@
+{
+	"title": "The same with a module",
+	"of": "c2d47c3cda8e2f47",
+	"recipe": "7b3ce04b78c59003",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Nothing: the script runs as soon as it is loaded"
+		},
+		{
+			"t": 0,
+			"who": "handos",
+			"text": "Logs: Package starts: 1"
+		}
+	]
+}

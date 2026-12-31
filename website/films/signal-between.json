@@ -1,0 +1,25 @@
+{
+	"title": "Text between two fingertips",
+	"about": "It is always half way between them.",
+	"film": {"awake": true, "poster": 2, "shows": [{"t": 0.1, "say": "“Between your fingers” hangs half way between the fingertips"}]},
+	"steps": [
+		{"t": 0, "say": "Point with both hands"},
+		{"t": 1.0, "say": "Move them about"}
+	],
+	"left": [
+		{"t": 0, "at": [0.3, 0.7], "size": 0.15, "pose": "point"},
+		{"t": 1},
+		{"t": 2, "at": [0.2, 0.55]},
+		{"t": 3, "at": [0.38, 0.8]},
+		{"t": 4, "at": [0.3, 0.6]},
+		{"t": 4.8}
+	],
+	"right": [
+		{"t": 0, "at": [0.7, 0.7], "size": 0.15, "pose": "point"},
+		{"t": 1},
+		{"t": 2, "at": [0.75, 0.85]},
+		{"t": 3, "at": [0.62, 0.6]},
+		{"t": 4, "at": [0.8, 0.65]},
+		{"t": 4.8}
+	]
+}

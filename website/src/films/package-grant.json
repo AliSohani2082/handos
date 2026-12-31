@@ -1,0 +1,18 @@
+{
+	"title": "A package without a grant",
+	"of": "05e1dd0b36fb0175",
+	"recipe": "f8bc473f15fb2658",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Nothing: the script runs as soon as it is loaded"
+		},
+		{
+			"t": 0,
+			"who": "handos",
+			"text": "Logs: Clipboard access is off"
+		}
+	]
+}

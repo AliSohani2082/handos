@@ -1,0 +1,48 @@
+{
+	"title": "A loop that turns yellow",
+	"of": "67d2657411ac9593",
+	"recipe": "88d4c1e766250e96",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Hold a peace sign to start drawing"
+		},
+		{
+			"t": 1.66,
+			"who": "handos",
+			"text": "Enters the mode “draw”"
+		},
+		{
+			"t": 2.2,
+			"who": "you",
+			"text": "Pinch and draw a loop, back to where it began"
+		},
+		{
+			"t": 2.95,
+			"who": "handos",
+			"text": "A blue line follows the pinch"
+		},
+		{
+			"t": 5.1,
+			"who": "you",
+			"text": "Open your fingers"
+		},
+		{
+			"t": 5.25,
+			"who": "handos",
+			"text": "The closed loop turns yellow"
+		}
+	]
+}

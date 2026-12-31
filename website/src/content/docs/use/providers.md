@@ -106,6 +106,7 @@ Put the value in `secrets.yaml` or set `HANDOS_SECRET_OPENAI_API_KEY` in the dae
 
 After editing `handos.yaml`, run `handos check` and `handos apply`. The check validates your configuration and scripts. To exercise your configured endpoint, call it in a handler. This script sends a prompt to the provider named `llm` and logs the answer.
 
+:::example{film="provider-ask"}
 ```luau
 local h = handos
 
@@ -120,11 +121,13 @@ h.on_ready(function()
     end
 end)
 ```
+:::
 
 For speech recognition, call `transcribe` on `stt` with `{ audio = clip }`, using the clip returned by `rec:stop()`. Both included providers accept an optional `language` code such as `en` and return `{text, language}`. OpenAI-compatible servers need to support `/audio/transcriptions` for this call. A package needs `provider:stt` or `provider:llm` for the matching call, and `audio.record` if it records its own clip.
 
 With a provider named `stt`, hold a thumbs-up pose for half a second and speak. This example records up to three seconds, then logs the transcript.
 
+:::example{film="provider-dictate"}
 ```luau
 local h = handos
 
@@ -134,6 +137,7 @@ h.flow("test-transcription", { trigger = h.gesture.pose({ is = "thumb_up" }):hol
     h.log.info(text)
 end)
 ```
+:::
 
 ## Common errors
 

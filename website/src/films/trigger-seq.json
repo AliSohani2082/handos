@@ -1,0 +1,33 @@
+{
+	"title": "One pose after the other",
+	"of": "bbc2fe766e75ff5f",
+	"recipe": "becb59fc0340c184",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Make a peace sign"
+		},
+		{
+			"t": 2,
+			"who": "you",
+			"text": "Then a thumbs-up"
+		},
+		{
+			"t": 2.4,
+			"who": "handos",
+			"text": "The message “Confirmed” appears"
+		}
+	]
+}

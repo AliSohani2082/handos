@@ -1,0 +1,19 @@
+{
+	"title": "A dot as big as the pinch is strong",
+	"about": "Its size follows the distance of thumb and index finger.",
+	"film": {"awake": true, "poster": 2.5, "shows": [{"t": 1.2, "say": "The dot between the fingers grows as they close"}, {"t": 2.7, "say": "It shrinks as they open"}]},
+	"steps": [
+		{"t": 0, "say": "Hold thumb and index finger apart"},
+		{"t": 1.0, "say": "Close them slowly, and open them again"}
+	],
+	"right": [
+		{"t": 0, "at": [0.5, 0.62], "size": 0.18, "pose": "ready"},
+		{"t": 1},
+		{"t": 2.2, "pose": "pinch"},
+		{"t": 2.6},
+		{"t": 3.6, "pose": "ready"},
+		{"t": 4.2},
+		{"t": 4.8, "pose": "open"},
+		{"t": 5.4}
+	]
+}

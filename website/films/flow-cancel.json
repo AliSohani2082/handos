@@ -1,0 +1,30 @@
+{
+	"title": "A flow that can be called off",
+	"about": "The first time a pinch confirms, the second time a peace sign cancels.",
+	"film": {"poster": 2.8, "expect": ["Wakes up", "Starts the flow “confirm”", "Logs: Confirmed", "Starts the flow “confirm”"], "shows": [{"t": 1.75, "say": "The question appears"}, {"t": 5.15, "say": "The question appears again"}, {"t": 6.3, "say": "The question disappears, and nothing is logged"}]},
+	"steps": [
+		{"t": 0, "say": "Show your left palm"},
+		{"t": 1.0, "say": "Hold a thumbs-up"},
+		{"t": 2.4, "say": "Pinch to confirm"},
+		{"t": 4.2, "say": "Hold a thumbs-up again"},
+		{"t": 5.8, "say": "This time make a peace sign"}
+	],
+	"left": [
+		{"t": 0, "at": [0.4, 0.65], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.2, "pose": "thumb_up"},
+		{"t": 2.1},
+		{"t": 2.4, "pose": "ready"},
+		{"t": 3.0},
+		{"t": 3.1, "pose": "pinch"},
+		{"t": 3.3},
+		{"t": 3.4, "pose": "ready"},
+		{"t": 3.9, "pose": "open"},
+		{"t": 4.3},
+		{"t": 4.6, "pose": "thumb_up"},
+		{"t": 5.5},
+		{"t": 6.0, "pose": "open"},
+		{"t": 6.3, "pose": "peace"},
+		{"t": 7.4}
+	]
+}

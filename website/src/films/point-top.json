@@ -1,0 +1,18 @@
+{
+	"title": "Text at a place on the screen",
+	"of": "dc9693ee49e06ebc",
+	"recipe": "22de9f6163bd551c",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Nothing: the script runs as soon as it is loaded"
+		},
+		{
+			"t": 0,
+			"who": "handos",
+			"text": "“Top centre” hangs near the top of the screen"
+		}
+	]
+}

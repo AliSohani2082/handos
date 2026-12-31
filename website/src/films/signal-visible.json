@@ -1,0 +1,33 @@
+{
+	"title": "Notice a hand that comes and goes",
+	"of": "40225564906da7c5",
+	"recipe": "f1fa0ae4d20e82da",
+	"sound": false,
+	"events": [
+		{
+			"t": 0.5,
+			"who": "you",
+			"text": "Show your right hand"
+		},
+		{
+			"t": 0.76,
+			"who": "handos",
+			"text": "Logs: Right index tip 317.092041015625 292.41033935546875"
+		},
+		{
+			"t": 2.2,
+			"who": "you",
+			"text": "Take it away"
+		},
+		{
+			"t": 3.4,
+			"who": "you",
+			"text": "Show it somewhere else"
+		},
+		{
+			"t": 3.76,
+			"who": "handos",
+			"text": "Logs: Right index tip 698.1633911132812 249.55328369140625"
+		}
+	]
+}
