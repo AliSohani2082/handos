@@ -166,7 +166,7 @@ Wayland places outputs side by side unless told otherwise, so a monitor standing
 
 Tab (or the screen's number) picks a screen, `[` and `]` make it smaller or bigger, and `i` types its size in inches. Screens never overlap. While you arrange, every monitor shows its number, its size, and an arrow at each edge that touches another screen, naming it ("HDMI-A-1 ABOVE"), so you can check the map against the desk. Enter saves `~/.local/state/handos/layout.yaml`, and the pointer then spans all screens as arranged. `mapping.target` in `handos.yaml` still wins if you set it.
 
-If Hyprland places the screens differently, `handos layout` then prints the `monitor =` lines that make the mouse cross the same way and offers to apply them at once (until Hyprland reloads its config); add the lines to `hyprland.conf` to keep them. handOs never edits `hyprland.conf` itself.
+If Hyprland places the screens differently, `handos layout` then prints the monitor rules that make the mouse cross the same way and offers to apply them at once (until Hyprland reads its settings again); add them to `hyprland.lua`, or to `hyprland.conf` if yours still uses that, to keep them. handOs never edits Hyprland's settings itself.
 
 `handos calibrate` offers "all screens" when more than one is connected (or `--output all`): the guidance spans the arrangement and your hand moves across the screens as on the desk. Without a saved arrangement it opens the editor first.
 
@@ -274,10 +274,21 @@ systemctl --user daemon-reload
 systemctl --user enable --now handos
 ```
 
-The user service needs your session's Wayland variables. Under uwsm that is automatic; otherwise add this to `hyprland.conf`:
+The service starts with your session and needs its Wayland variables. Hyprland 0.57 takes care of both, as does uwsm. An older Hyprland needs a line in `hyprland.conf`:
 
 ```
 exec-once = dbus-update-activation-environment --systemd WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP
+```
+
+A hotkey that wakes handOs and puts it to sleep, in `hyprland.lua`:
+
+```lua
+hl.bind("SUPER + H", hl.dsp.exec_cmd("handos toggle"))
+```
+
+or in `hyprland.conf`:
+
+```
 bind = SUPER, H, exec, handos toggle
 ```
 

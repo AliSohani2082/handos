@@ -383,9 +383,10 @@ fn hyprland(r: &mut Report) {
         .as_bool()
         .or_else(|| value["int"].as_i64().map(|i| i != 0));
     match on {
-        Some(true) => r.ok(
+        Some(true) => r.info(
             "hyprland permissions",
-            "enforce_permissions is on; M1 needs no rule (virtual pointers and layer surfaces are not gated)",
+            "enforce_permissions is on: Hyprland asks you when a script first takes a picture of \
+             the screen, unless a `screencopy` rule allows it to handos",
         ),
         Some(false) => r.ok("hyprland permissions", "enforce_permissions is off"),
         None => r.info("hyprland permissions", "unknown reply from hyprctl"),
