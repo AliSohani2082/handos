@@ -66,7 +66,7 @@ impl Clipboard {
     }
 
     pub(crate) fn set(
-        &self,
+        &mut self,
         clip: Option<Clip>,
         qh: &QueueHandle<Wayland>,
     ) -> Result<(), PlatformError> {
@@ -80,6 +80,15 @@ impl Clipboard {
     pub(crate) fn get(&self, token: u64, replies: ReplySender) -> Result<(), PlatformError> {
         if !self.available() {
             return Err(UNSUPPORTED);
+        }
+        let own = match self {
+            Self::Ext(c) => c.own(),
+            Self::Wlr(c) => c.own(),
+            Self::Missing => None,
+        };
+        if own.is_some() {
+            replies.send(token, Ok(SystemReply::Clipboard(own)));
+            return Ok(());
         }
         let Some((reader, mime)) = (match self {
             Self::Ext(c) => c.receive()?,
@@ -112,6 +121,9 @@ macro_rules! data_control {
             manager: Manager,
             pub(super) device: Option<(WlSeat, Device)>,
             selection: Option<Offer>,
+            // What handOs copied last, until another program copies something. The compositor
+            // offers it to handOs as well, but only later.
+            own: Option<(Source, Arc<Clip>)>,
         }
 
         impl Control {
@@ -120,6 +132,7 @@ macro_rules! data_control {
                     manager,
                     device: None,
                     selection: None,
+                    own: None,
                 }
             }
 
@@ -143,6 +156,7 @@ macro_rules! data_control {
             }
 
             fn clear(&mut self) {
+                self.own = None;
                 if let Some(offer) = self.selection.take() {
                     offer.destroy();
                 }
@@ -151,26 +165,34 @@ macro_rules! data_control {
                 }
             }
 
+            pub(super) fn own(&self) -> Option<Clip> {
+                self.own.as_ref().map(|(_, clip)| Clip::clone(clip))
+            }
+
             pub(super) fn set(
-                &self,
+                &mut self,
                 clip: Option<Clip>,
                 qh: &QueueHandle<Wayland>,
             ) -> Result<(), PlatformError> {
                 let (_, device) = self.device.as_ref().ok_or(UNSUPPORTED)?;
-                let source = clip.map(|clip| {
+                self.own = clip.map(|clip| {
                     let types = match clip {
                         Clip::Text(_) => transfer::TEXT,
                         Clip::Image(_) => &[transfer::PNG],
                     };
+                    let clip = Arc::new(clip);
                     let source = self
                         .manager
-                        .create_data_source(qh, SourceData(Arc::new(clip)));
+                        .create_data_source(qh, SourceData(clip.clone()));
                     for &mime in types {
                         source.offer(mime.into());
                     }
-                    source
+                    (source, clip)
                 });
-                device.set_selection(source.as_ref());
+                device.set_selection(self.own.as_ref().map(|(source, _)| source));
+                if let Some(replaced) = self.selection.take() {
+                    replaced.destroy();
+                }
                 Ok(())
             }
 
@@ -254,7 +276,7 @@ macro_rules! data_control {
         impl Dispatch2<Source, Wayland> for SourceData {
             fn event(
                 &self,
-                _: &mut Wayland,
+                state: &mut Wayland,
                 source: &Source,
                 event: SourceEvent,
                 _: &Connection,
@@ -262,7 +284,12 @@ macro_rules! data_control {
             ) {
                 match event {
                     SourceEvent::Send { mime_type, fd } => self.serve(fd, mime_type),
-                    SourceEvent::Cancelled => source.destroy(),
+                    SourceEvent::Cancelled => {
+                        if let Clipboard::$variant(c) = &mut state.clipboard {
+                            c.own.take_if(|(own, _)| own == source);
+                        }
+                        source.destroy();
+                    }
                     _ => (),
                 }
             }
