@@ -927,7 +927,8 @@ export type Window = {
 	-- The screen it is on.
 	output: string,
 	focused: boolean,
-	-- Its rectangle in pixels.
+	-- Its rectangle in pixels. All 0 on a desktop that does not tell where windows are, such as
+	-- labwc; Hyprland, Sway and X11 do.
 	x: number,
 	y: number,
 	width: number,
