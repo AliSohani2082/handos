@@ -30,8 +30,9 @@ const LATE: Duration = Duration::from_secs(1);
 /// How long `stop` waits for a device that is still opening.
 const HAND_OVER: Duration = Duration::from_millis(200);
 /// How long it waits for what was heard. That is there in a moment, but on a busy computer the
-/// recording's thread may not get to run.
-const BUSY: Duration = Duration::from_secs(3);
+/// recording's thread may not get to run. A script waits here, and after 2 s the daemon takes
+/// scripts for hanging.
+const BUSY: Duration = Duration::from_millis(1300);
 /// Recordings that ended by themselves and that nobody has asked for yet.
 const KEPT: usize = 4;
 const BLOCK: usize = 256;
@@ -166,26 +167,7 @@ impl Microphone {
             .filter(|r| !r.taken.swap(true, Ordering::AcqRel))
             .ok_or_else(|| ApiError::invalid("this recording was already stopped"))?;
         recording.stop();
-        let failed = recording
-            .wait(HAND_OVER, |phase| matches!(phase, Phase::Ended(_)))
-            .or_else(|| recording.wait(BUSY, |phase| !matches!(phase, Phase::Running)));
-        if let Some(err) = failed {
-            return Err(err);
-        }
-        let phase = lock(&recording.phase);
-        match &*phase {
-            Phase::Ended(clip) => Ok(clip.clone()),
-            Phase::Failed(err) => Err(err.clone()),
-            Phase::Running => Err(ApiError::new(
-                Code::Timeout,
-                "the recording did not end in time",
-            )),
-            // So far there is nothing to hear.
-            Phase::Opening { .. } => Ok(Arc::new(AudioClip {
-                sample_rate: recording.options.sample_rate,
-                samples: Vec::new(),
-            })),
-        }
+        recording.handed_over()
     }
 
     pub fn cancel(&self, id: Id) {
@@ -210,19 +192,32 @@ impl Recording {
         self.stop.store(true, Ordering::Release);
     }
 
-    /// Waits until `enough` or a failure, whose error it returns.
-    fn wait(&self, limit: Duration, enough: impl Fn(&Phase) -> bool) -> Option<ApiError> {
-        let deadline = Instant::now() + limit;
+    /// What was heard, soon after `stop`.
+    fn handed_over(&self) -> Result<Arc<AudioClip>, ApiError> {
+        let stopped = Instant::now();
         let mut phase = lock(&self.phase);
         loop {
-            if let Phase::Failed(err) = &*phase {
-                return Some(err.clone());
+            let limit = match &*phase {
+                Phase::Ended(clip) => return Ok(clip.clone()),
+                Phase::Failed(err) => return Err(err.clone()),
+                Phase::Opening { .. } => HAND_OVER,
+                Phase::Running => BUSY,
+            };
+            let left = limit.saturating_sub(stopped.elapsed());
+            if !left.is_zero() {
+                phase = wait_timeout(&self.changed, phase, left);
+            } else if matches!(*phase, Phase::Running) {
+                return Err(ApiError::new(
+                    Code::Timeout,
+                    "the recording did not end in time",
+                ));
+            } else {
+                // So far there is nothing to hear.
+                return Ok(Arc::new(AudioClip {
+                    sample_rate: self.options.sample_rate,
+                    samples: Vec::new(),
+                }));
             }
-            let left = deadline.saturating_duration_since(Instant::now());
-            if enough(&phase) || left.is_zero() {
-                return None;
-            }
-            phase = wait_timeout(&self.changed, phase, left);
         }
     }
 
@@ -506,6 +501,20 @@ mod tests {
             drop(phase);
             assert!(clip.join().unwrap().seconds() > 0.25);
         });
+    }
+
+    #[test]
+    fn a_recording_that_does_not_end_is_given_up() {
+        let recording = Recording {
+            completion: Completion::new(done().0),
+            phase: Mutex::new(Phase::Running),
+            changed: Condvar::new(),
+            stop: AtomicBool::new(true),
+            taken: AtomicBool::new(true),
+            options: options(60.0),
+        };
+        let given_up = recording.handed_over().unwrap_err();
+        assert_eq!(given_up.code, Code::Timeout);
     }
 
     #[test]
