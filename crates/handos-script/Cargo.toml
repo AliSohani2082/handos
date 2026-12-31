@@ -1,0 +1,24 @@
+[package]
+name = "handos-script"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+handos-hands = { path = "../handos-hands" }
+handos-model = { path = "../handos-model" }
+http.workspace = true
+mlua.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+handos-model = { path = "../handos-model", features = ["testing"] }
+tempfile.workspace = true

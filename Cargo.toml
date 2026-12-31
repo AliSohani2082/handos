@@ -28,6 +28,14 @@ thiserror = "2"
 anyhow = "1"
 libc = "0.2"
 proptest = "1.12"
+mlua = { version = "0.12", features = ["luau", "vendored"] }
+cosmic-text = "0.19"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+cpal = "0.18"
+http = "1"
+ureq = "3.6"
+rustix = { version = "1", features = ["time"] }
+tempfile = "3"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -35,6 +43,10 @@ unsafe_code = "deny"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "warn"
+
+[profile.dev.package.handos-render]
+# Pictures drawn pixel by pixel take a second each without it.
+opt-level = 3
 
 [profile.release]
 # Integer overflow panics with a location instead of silently wrapping (matches debug builds).

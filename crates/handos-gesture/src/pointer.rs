@@ -210,7 +210,13 @@ impl Pointer {
         });
         self.strengths = samples.map(|p| p.map(|p| p.strength));
         let phases = std::array::from_fn::<_, 2, _>(|i| {
-            self.phases[i].update(samples[i].map(|p| p.strength), hand.quality, now_us, PINCH)
+            self.phases[i].update(
+                samples[i].map(|p| p.strength),
+                false,
+                hand.quality,
+                now_us,
+                PINCH,
+            )
         });
 
         // Finish the current claim before considering another pinch in the same frame.
