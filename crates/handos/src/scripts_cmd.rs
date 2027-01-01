@@ -24,10 +24,7 @@ use handos_script::{
 use handos_services::HostServices;
 use serde_json::{Value, json};
 
-use crate::{
-    client::{Client, ClientError},
-    doctor,
-};
+use crate::client::{Client, ClientError};
 
 /// Exit codes of the CLI spec beyond 0, 1, 2 (usage) and 3 (daemon not running).
 pub const CHECK_FAILED: u8 = 4;
@@ -58,7 +55,7 @@ const SETTINGS_TEMPLATE: &str = "\
 # clutch:
 #   wake: both           # gesture, hotkey or both
 # tracker:
-#   command: [handos-tracker-mp]
+#   command: [handos-tracker]   # handos-tracker-mp is the one in Python
 #   camera: /dev/video0
 # permissions:           # ceilings for every script, yours included
 #   process_spawn: false
@@ -305,7 +302,7 @@ fn not_granted(loaded: &Loaded, name: &str) -> Vec<String> {
 
 /// What `luau-lsp analyze` says about the user's scripts, when it is installed and unhappy.
 fn type_errors(bundle: &Bundle) -> Option<String> {
-    let analyzer = doctor::which("luau-lsp")?;
+    let analyzer = paths::which("luau-lsp")?;
     let user = bundle.packages.iter().find(|p| p.name == USER)?;
     // The built-in starter is not a file.
     let files: Vec<&String> = user

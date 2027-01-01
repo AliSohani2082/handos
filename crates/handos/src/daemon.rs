@@ -647,7 +647,7 @@ fn tracker_command(settings: &Settings, given: Option<&Path>) -> (Vec<String>, V
     ];
     let command = match given {
         Some(path) => vec![path.to_string_lossy().into_owned()],
-        None => t.command.clone(),
+        None => t.program(),
     };
     (command, args)
 }

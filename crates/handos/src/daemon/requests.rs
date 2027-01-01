@@ -345,6 +345,7 @@ impl Daemon {
             "uptime_s": self.started.elapsed().as_secs(),
             "tracker": {
                 "state": self.tracker_state(),
+                "command": self.tracker_command.join(" "),
                 "pid": self.tracker.as_ref().map(Tracker::id),
                 "fps": self.status.fps,
                 "infer_ms": self.status.infer_ms,
