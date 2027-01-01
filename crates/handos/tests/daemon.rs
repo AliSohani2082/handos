@@ -108,6 +108,62 @@ fn daemon_records_valid_packets_and_releases_runtime_socket() {
 }
 
 #[test]
+fn a_short_recording_waits_for_the_camera_to_reopen_then_returns_to_off() {
+    let home = Home::new();
+    home.write(".config/handos/handos.yaml", "clutch: {wake: hotkey}\n");
+    let tracker = tracker(
+        &home,
+        r#"
+seq = 0
+while packet := sock.recv(65537):
+    asked = json.loads(packet[1:])
+    if asked["type"] == "shutdown":
+        break
+    mode = asked["mode"]
+    with open("rates", "a") as log:
+        print(mode, file=log)
+    status = {"type": "status", "mode": mode, "fps": asked.get("fps", 0), "infer_ms": 0, "dropped": 0}
+    sock.send(b"\x02" + json.dumps(status).encode())
+    if mode == "active":
+        time.sleep(0.18)
+        seq += 1
+        frame(seq)
+"#,
+    );
+    let _daemon = Daemon::start(&home, &tracker, &[]);
+    let rates = || fs::read_to_string(home.path("rates")).unwrap_or_default();
+    until("camera off", 10, || {
+        let status: Value = serde_json::from_str(&home.run(&["status"]).out).ok()?;
+        (status["tracker"]["state"] == "off").then_some(())
+    });
+    // First start a tracker, then ask the running tracker to reopen the camera.
+    for attempt in 1..=2 {
+        let trace = home.path(&format!("short-{attempt}.htrace"));
+        let result = home.run(&[
+            "trace",
+            "record",
+            trace.to_str().unwrap(),
+            "--seconds",
+            "0.1",
+        ]);
+        assert_eq!(result.code, 0, "{}", result.err);
+        let mut reader =
+            handos_proto::trace::TraceReader::new(fs::File::open(trace).unwrap()).unwrap();
+        let mut packet = Vec::new();
+        let mut frames = 0;
+        while reader.read_packet(&mut packet).unwrap() {
+            if packet.first() == Some(&handos_proto::MSG_FRAME) {
+                frames += 1;
+            }
+        }
+        assert_eq!(frames, 1);
+        until("camera off again", 5, || {
+            (rates() == "active\noff\n".repeat(attempt)).then_some(())
+        });
+    }
+}
+
+#[test]
 fn a_recording_gets_every_picture() {
     let home = Home::new();
     // It says that it is as fast as it was asked to be.

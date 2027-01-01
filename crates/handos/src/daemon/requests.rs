@@ -8,7 +8,7 @@ use handos_platform::Overlay as _;
 use serde_json::{Value, json};
 
 use super::{
-    Bench, Daemon, Recorder, Replay, load_arrangement,
+    Bench, Daemon, Recorder, Replay, TrackerRate, load_arrangement,
     scripts::{Caller, Viewer},
 };
 use crate::{
@@ -257,6 +257,7 @@ impl Daemon {
             let Some(mut rec) = self.recorder.take() else {
                 return Err(RpcError::failed("no recording is running"));
             };
+            self.apply_rate();
             rec.writer
                 .flush()
                 .map_err(|e| RpcError::failed(e.to_string()))?;
@@ -275,12 +276,23 @@ impl Daemon {
             return Err(RpcError::failed("a recording is already running"));
         }
         let writer = trace_cmd::writer(&path).map_err(|e| RpcError::failed(format!("{e:#}")))?;
+        let reopening = !self.paused
+            && self.replay_path.is_none()
+            && (self.rate.is_none() || self.desired_rate() == TrackerRate::Off);
         tracing::info!(path = %path.display(), "recording");
         self.recorder = Some(Recorder {
             writer,
             path: path.clone(),
             packets: 0,
         });
+        self.apply_rate();
+        if reopening {
+            // In hotkey-only sleep there may not even be a tracker process yet.
+            if self.tracker.is_none() {
+                self.watchdog();
+            }
+            return Ok(json!({ "path": path, "before_open": self.frames }));
+        }
         Ok(json!({ "path": path }))
     }
 

@@ -163,7 +163,7 @@ pub fn record(file: &Path, seconds: Option<f64>) -> Result<()> {
     // SAFETY: set is a valid, initialised signal set; no other thread exists in the CLI.
     unsafe { libc::sigprocmask(libc::SIG_BLOCK, &set, std::ptr::null_mut()) };
     let mut client = crate::client::Client::connect()?;
-    client.call("trace.record", serde_json::json!({ "path": path }))?;
+    let start = client.call("trace.record", serde_json::json!({ "path": path }))?;
     eprintln!(
         "recording to {} — {}",
         path.display(),
@@ -172,8 +172,31 @@ pub fn record(file: &Path, seconds: Option<f64>) -> Result<()> {
             None => "Ctrl-C to stop".into(),
         }
     );
-    wait_signal(&set, seconds.map(Duration::from_secs_f64));
+    let waited = (|| -> Result<()> {
+        // A status packet can arrive long before the first picture. Leave the daemon
+        // free to process both, and keep Ctrl-C working while the camera opens.
+        if seconds.is_some()
+            && let Some(before) = start["before_open"].as_u64()
+        {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            loop {
+                if wait_signal(&set, Some(Duration::from_millis(20))) {
+                    return Ok(());
+                }
+                let status = client.call("status", serde_json::json!({}))?;
+                if status["tracker"]["frames"].as_u64() != Some(before) {
+                    break;
+                }
+                if status["paused"] == true || Instant::now() >= deadline {
+                    bail!("the camera did not deliver a picture");
+                }
+            }
+        }
+        wait_signal(&set, seconds.map(Duration::from_secs_f64));
+        Ok(())
+    })();
     let done = client.call("trace.record", serde_json::json!({ "stop": true }))?;
+    waited?;
     eprintln!(
         "recorded {} packets",
         done.get("packets")
@@ -195,13 +218,13 @@ fn signal_set() -> libc::sigset_t {
     set
 }
 
-/// Waits for SIGINT or SIGTERM (blocked by the caller), or until `timeout`.
-fn wait_signal(set: &libc::sigset_t, timeout: Option<Duration>) {
+/// Returns true for SIGINT or SIGTERM (blocked by the caller), false on timeout.
+fn wait_signal(set: &libc::sigset_t, timeout: Option<Duration>) -> bool {
     let deadline = timeout.map(|t| Instant::now() + t);
     loop {
         let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
         if left == Some(Duration::ZERO) {
-            return;
+            return false;
         }
         let slice = left.unwrap_or(Duration::from_secs(3600));
         let ts = libc::timespec {
@@ -211,7 +234,7 @@ fn wait_signal(set: &libc::sigset_t, timeout: Option<Duration>) {
         // SAFETY: set and ts are valid for the call; a null info pointer is allowed.
         let got = unsafe { libc::sigtimedwait(set, std::ptr::null_mut(), &ts) };
         if got > 0 {
-            return;
+            return true;
         }
     }
 }
