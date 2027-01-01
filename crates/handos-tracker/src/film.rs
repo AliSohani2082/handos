@@ -22,13 +22,19 @@ pub struct Film {
 impl Film {
     /// The middle of its pictures, in the size `width` × `height`.
     pub fn open(path: &Path, width: u32, height: u32) -> Result<Self> {
+        // Bound the decoded buffer without restricting the aspect ratio.
+        ensure!(
+            u64::from(width) * u64::from(height) <= 4096 * 4096,
+            "film pictures exceed 16 megapixels"
+        );
         let times =
             times(path).with_context(|| format!("cannot read the film {}", path.display()))?;
         let first_us = times.last().copied().context("the film has no pictures")?;
         let size = format!("{width}:{height}");
-        let fit =
-            format!("scale={size}:force_original_aspect_ratio=increase:flags=area,crop={size}");
-        let mut ffmpeg = program("ffmpeg", ["-nostdin", "-i"], path)
+        let fit = format!(
+            "scale={size}:force_original_aspect_ratio=increase:flags=area,crop={size}:exact=1"
+        );
+        let mut ffmpeg = program("ffmpeg", ["-nostdin", "-xerror", "-i"], path)
             .args(["-map", "0:v:0", "-fps_mode", "passthrough", "-vf", &fit])
             .args(["-pix_fmt", "rgb0", "-f", "rawvideo", "-"])
             .spawn()
@@ -46,9 +52,29 @@ impl Film {
     /// end of the film.
     pub fn read(&mut self, into: &mut Rgb) -> Result<Option<u64>> {
         let bytes = into.pixels.as_flattened_mut();
-        match self.pixels.read_exact(bytes) {
-            Ok(()) => Ok(self.times.pop().map(|taken_us| taken_us - self.first_us)),
-            Err(err) if err.kind() == ErrorKind::UnexpectedEof => Ok(None),
+        // Even after the last expected picture, check for extra output and a late decoder failure.
+        let buffer = if self.times.is_empty() {
+            &mut [0u8; 1][..]
+        } else {
+            bytes
+        };
+        match self.pixels.read_exact(buffer) {
+            Ok(()) => {
+                let taken_us = self
+                    .times
+                    .pop()
+                    .context("ffmpeg produced an unexpected picture")?;
+                Ok(Some(taken_us - self.first_us))
+            }
+            Err(err) if err.kind() == ErrorKind::UnexpectedEof => {
+                let status = self.ffmpeg.wait().context("cannot wait for ffmpeg")?;
+                ensure!(status.success(), "ffmpeg failed with {status}");
+                ensure!(
+                    self.times.is_empty(),
+                    "ffmpeg stopped before the last picture"
+                );
+                Ok(None)
+            }
             Err(err) => Err(err).context("cannot read the film"),
         }
     }
@@ -104,6 +130,38 @@ fn read_times(lines: &str) -> Vec<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn decoder(script: &str) -> Film {
+        let mut ffmpeg = Command::new("sh")
+            .args(["-c", script])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        Film {
+            pixels: ffmpeg.stdout.take().unwrap(),
+            ffmpeg,
+            times: vec![0],
+            first_us: 0,
+        }
+    }
+
+    #[test]
+    fn only_a_complete_successful_decode_ends_normally() {
+        let mut picture = Rgb::new(1, 1);
+        for script in ["exit 1", "printf ab"] {
+            assert!(decoder(script).read(&mut picture).is_err());
+        }
+        for script in ["printf abcd", "printf abcd; exit 1", "printf abcde"] {
+            let mut film = decoder(script);
+            assert_eq!(film.read(&mut picture).unwrap(), Some(0));
+            let end = film.read(&mut picture);
+            if script == "printf abcd" {
+                assert_eq!(end.unwrap(), None);
+            } else {
+                assert!(end.is_err());
+            }
+        }
+    }
 
     #[test]
     fn pictures_that_are_never_shown_do_not_count() {

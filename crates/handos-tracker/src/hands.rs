@@ -136,7 +136,12 @@ impl Finder {
         let due = self
             .searched_us
             .is_none_or(|last| taken_us.saturating_sub(last) >= wait);
-        if hands.len() < HANDS && (due || hands.len() < expected.len()) {
+        let lost = hands.len() < expected.len();
+        if lost {
+            // The last search excluded this hand, even if the picture looks the same.
+            self.seen = None;
+        }
+        if hands.len() < HANDS && (due || lost) {
             self.searched_us = Some(taken_us);
             let known: Vec<Square> = hands.iter().map(|(_, square)| *square).collect();
             for square in self.palms(picture, known, taken_us) {
@@ -474,6 +479,23 @@ fn same(a: &[[f32; 3]; POINTS], b: &[[f32; 3]; POINTS], size: [f32; 2]) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs the hand model"]
+    fn losing_a_hand_repeats_the_palm_search_on_an_unchanged_picture() {
+        let mut finder = crate::Tracker::new().unwrap().finder;
+        let picture = Rgb::new(64, 64);
+        finder.find(&picture, 0);
+        finder.find(&picture, ALONE_US);
+        assert_eq!(finder.seen.as_ref().unwrap().1, 0);
+        finder.expected.push(Square {
+            centre: [32.0; 2],
+            side: 32.0,
+            angle: 0.0,
+        });
+        finder.find(&picture, ALONE_US + 1);
+        assert_eq!(finder.seen.as_ref().unwrap().1, ALONE_US + 1);
+    }
 
     /// Points of an open hand in a picture of 200 × 100 pixels, turned around its wrist at (80, 60).
     fn hand(angle: f32) -> [[f32; 3]; POINTS] {

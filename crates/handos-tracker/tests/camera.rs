@@ -13,11 +13,6 @@ use handos_tracker::{
     serve::wait,
 };
 
-fn open() -> Box<dyn Camera> {
-    let path = PathBuf::from(env::var_os("HANDOS_CAMERA").unwrap_or("/dev/video0".into()));
-    camera::open(&path, 640, 480, 30.0).unwrap()
-}
-
 /// The next picture, and how long ago it was taken.
 fn next(camera: &mut dyn Camera, from_us: u64, picture: &mut Rgb) -> (u64, u64) {
     let until_us = now_us() + 5_000_000;
@@ -33,7 +28,9 @@ fn next(camera: &mut dyn Camera, from_us: u64, picture: &mut Rgb) -> (u64, u64) 
 #[test]
 #[ignore = "needs a camera"]
 fn pictures_come_from_a_camera_until_it_is_closed() {
-    let mut camera = open();
+    let path = PathBuf::from(env::var_os("HANDOS_CAMERA").unwrap_or("/dev/video0".into()));
+    let open = || camera::open(&path, 640, 480, 30.0);
+    let mut camera = open().unwrap();
     let info = camera.info();
     println!("{info:?}");
     assert!(info.width > 0 && info.height > 0 && info.fps > 0.0);
@@ -71,12 +68,12 @@ fn pictures_come_from_a_camera_until_it_is_closed() {
     let wanted_us = now_us() + 300_000;
     assert!(next(&mut *camera, wanted_us, &mut picture).0 >= wanted_us);
 
-    // Only one program can use a camera, and then the next one can.
-    let second = camera::open(&PathBuf::from("/dev/video0"), 640, 480, 30.0);
+    // Drivers differ on whether a second program can open the streaming camera.
+    let second = open();
     println!(
         "a second one: {:?}",
         second.err().map(|err| format!("{err:#}"))
     );
     drop(camera);
-    next(&mut *open(), 0, &mut picture);
+    next(&mut *open().unwrap(), 0, &mut picture);
 }

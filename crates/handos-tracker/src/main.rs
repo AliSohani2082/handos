@@ -1,6 +1,5 @@
 use std::{
     env,
-    fs::File,
     io::{BufWriter, Write},
     path::{Path, PathBuf},
     process::ExitCode,
@@ -27,9 +26,9 @@ struct Options {
     /// A video device, or a film to use in its place
     #[arg(long, default_value = "/dev/video0")]
     camera: PathBuf,
-    #[arg(long, default_value_t = 640, value_parser = clap::value_parser!(u32).range(64..=4096))]
+    #[arg(long, default_value_t = 640, value_parser = clap::value_parser!(u32).range(1..))]
     width: u32,
-    #[arg(long, default_value_t = 480, value_parser = clap::value_parser!(u32).range(64..=4096))]
+    #[arg(long, default_value_t = 480, value_parser = clap::value_parser!(u32).range(1..))]
     height: u32,
     /// Pictures per second, and the most that the daemon can ask for
     #[arg(long, default_value_t = 30.0)]
@@ -43,6 +42,14 @@ struct Options {
     /// Where --film writes them, as an .htrace
     #[arg(long, requires = "film")]
     trace: Option<PathBuf>,
+}
+
+#[test]
+fn dimensions_match_the_daemon_settings() {
+    let parse = |size| Options::try_parse_from(["tracker", "--width", size, "--height", "48"]);
+    assert!(parse("48").is_ok());
+    assert!(parse("5120").is_ok());
+    assert!(parse("0").is_err());
 }
 
 fn main() -> ExitCode {
@@ -93,8 +100,8 @@ fn run(options: &Options) -> Result<()> {
 fn track(mut film: Film, options: &Options, out: &Path) -> Result<()> {
     let mut tracker = Tracker::new()?;
     let mut picture = Rgb::new(options.width as usize, options.height as usize);
-    let part = out.with_added_extension("part");
-    let mut trace = TraceWriter::new(BufWriter::new(File::create(&part)?), 0)?;
+    let part = tempfile::NamedTempFile::new_in(out.parent().unwrap_or(Path::new(".")))?;
+    let mut trace = TraceWriter::new(BufWriter::new(part.as_file()), 0)?;
     let began = Instant::now();
     let (mut pictures, mut with_hands, mut last_us) = (0, 0, 0);
     let mut packet = Vec::new();
@@ -115,7 +122,8 @@ fn track(mut film: Film, options: &Options, out: &Path) -> Result<()> {
     }
     trace.flush()?;
     drop(trace);
-    std::fs::rename(&part, out).with_context(|| format!("cannot write {}", out.display()))?;
+    part.persist(out)
+        .with_context(|| format!("cannot write {}", out.display()))?;
     let told = serde_json::json!({
         "pictures": pictures,
         "with_hands": with_hands,
