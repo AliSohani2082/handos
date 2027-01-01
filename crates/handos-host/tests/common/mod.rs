@@ -3,7 +3,7 @@
 
 use std::{collections::BTreeMap, fs::File, io::BufReader, path::PathBuf, sync::Arc};
 
-use handos_host::{Config, Inline, StandIn, scenario::Scenario};
+use handos_host::{Config, Inline, Rate, StandIn, scenario::Scenario};
 use handos_model::{command::Window, item::ImageData};
 use handos_platform::{
     Button, Features, OutputId, OutputInfo, Rect,
@@ -168,6 +168,30 @@ impl Stage {
             self.no_errors();
         }
         self
+    }
+
+    /// Plays [`hands`] to a camera that takes as many pictures as handOs asks for, and returns what
+    /// it asked for after each of them.
+    #[track_caller]
+    pub fn watch(&mut self, written: &str) -> Vec<Rate> {
+        let scenario = hands(written);
+        let began = self.next_us;
+        let mut asked = Vec::new();
+        loop {
+            let t = (self.next_us - began) as f32 / 1e6;
+            if t > scenario.seconds() {
+                return asked;
+            }
+            let frame = scenario.frame(t, self.next_us, asked.len() as u32);
+            let step = self.inline.frame(&frame, frame.t_capture_us + LATENCY_US);
+            self.no_errors();
+            self.next_us += match step.rate {
+                Rate::Full => 33_333,
+                Rate::Half => 66_667,
+                Rate::Idle => 200_000,
+            };
+            asked.push(step.rate);
+        }
     }
 
     /// Frames without anybody in them.

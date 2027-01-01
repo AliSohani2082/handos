@@ -1,8 +1,8 @@
 # handOs
 
-handOs lets you control a Linux desktop with your hands through a webcam, and lets you write what your hands do in a small script. A Python tracker runs MediaPipe on the camera frames and sends hand landmarks over a Unix socket to a Rust daemon. The daemon recognises gestures, runs your [Luau](https://luau.org) script, draws on a click-through overlay, plays sounds, and drives the pointer and the keyboard.
+handOs lets you control a Linux desktop with your hands through a webcam, and lets you write what your hands do in a small script. A tracker finds your hands in the camera's pictures, with the hand model of Google's MediaPipe, and sends their landmarks over a Unix socket to a daemon. The daemon recognises gestures, runs your [Luau](https://luau.org) script, draws on a click-through overlay, plays sounds, and drives the pointer and the keyboard.
 
-> **Status: milestones M1 to M4 are implemented.** M1 is the pointer, M2 the scripts, M3 the canvas (things that hang in the air and can be picked up), M4 flows, sound and providers (speech, language models). The measurements in `docs/m1-results.md` that need a person at the desk are still open. M5 (a native tracker, learned poses) has not begun.
+> **Status: milestones M1 to M4 are implemented.** M1 is the pointer, M2 the scripts, M3 the canvas (things that hang in the air and can be picked up), M4 flows, sound and providers (speech, language models). The measurements in `docs/m1-results.md` that need a person at the desk are still open. Of M5 the native tracker is there ([its numbers](docs/native-tracker.md)); learned poses have not begun.
 
 The user documentation, from the first run to writing scripts and packages, is in [`website/`](website/). To read it, run `npm ci` and `npm run dev` there.
 
@@ -32,7 +32,7 @@ handos trace render scenarios/air_strings.json --out strings.mp4
 ## How it fits together
 
 ```
- webcam ──► handos-tracker-mp (Python, MediaPipe)
+ webcam ──► handos-tracker (Rust, the hand model of MediaPipe)
                  │  HandFrame packets over a SOCK_SEQPACKET Unix socket
                  ▼  $XDG_RUNTIME_DIR/handos/tracker.sock
             handos daemon (Rust)
@@ -56,10 +56,10 @@ The daemon starts the tracker itself. You don't run the two side by side.
 | Build packages | | A C++ compiler (for Luau), `pkg-config`, and the headers of ALSA, Wayland and libxkbcommon. Arch: `base-devel alsa-lib wayland libxkbcommon`. Debian: `build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev`. Fedora: `gcc-c++ pkgconf alsa-lib-devel wayland-devel libxkbcommon-devel`. |
 | Sound | PipeWire, PulseAudio or ALSA | Plays through ALSA; if that reaches no sound server, through `pw-cat` or `pacat`. Without any of them handOs is silent and scripts still run. |
 | Rust | stable (pinned by `rust-toolchain.toml`) | Developed with 1.101. `rustup` installs rustfmt and clippy automatically. |
-| Python | 3.12 or newer | For the tracker. The stub tracker in one Rust test runs on any `python3`. |
-| [uv](https://docs.astral.sh/uv/) | 0.12 | Manages the tracker's virtualenv and lockfile. |
+| Processor | x86-64 with AVX2 | Most since 2013. Without AVX2 the tracker takes three times as long for a picture. |
 | Webcam | V4L2 device | `/dev/video0` by default. Your user must be able to read it, which usually means being in the `video` group. |
-| Network (first run only) | | The tracker downloads the MediaPipe hand model once (see below). |
+| Network (first run only) | | The tracker downloads the hand model once (see below). |
+| Python and [uv](https://docs.astral.sh/uv/) | 3.12, 0.12 | Only for the [providers](#providers) that come with handOs and for the [tracker in Python](#the-tracker-in-python). |
 
 `XDG_RUNTIME_DIR` must be set. A normal desktop login session sets it; a bare `ssh` or `sudo` shell may not.
 
@@ -69,22 +69,26 @@ The daemon starts the tracker itself. You don't run the two side by side.
 git clone https://github.com/AliSohani2082/handos.git handos
 cd handos
 
-# 1. Build and install the Rust daemon and CLI (to ~/.cargo/bin/handos)
+# Build and install the daemon with its command line, and the tracker (to ~/.cargo/bin)
 cargo install --locked --path crates/handos
-
-# 2. Install the tracker so `handos-tracker-mp` is on your PATH
-uv tool install ./trackers/mediapipe-py
+cargo install --locked --path crates/handos-tracker
 ```
-
-`uv tool install` puts `handos-tracker-mp` in `~/.local/bin`. If that directory isn't on your PATH, run `uv tool update-shell` and open a new shell. Otherwise the daemon fails with `could not start tracker`.
 
 To update, run `git pull` and both commands again, and restart the daemon. The daemon and the tracker belong together, so don't update only one.
 
-If you'd rather not install the tracker globally, create its virtualenv in place and point the daemon at it (see [Run](#run)):
+### The tracker in Python
+
+There is a second tracker, written in Python around MediaPipe itself. It finds the same hands, but needs about 200 MB of memory instead of 25, and more time. It is there to compare with, and in case the first one does not get along with your camera.
+
+```bash
+uv tool install ./trackers/mediapipe-py     # puts handos-tracker-mp into ~/.local/bin
+```
+
+Choose it with `tracker: {command: [handos-tracker-mp]}` in `handos.yaml` ([Settings](#settings)). Without that handOs takes it only if `handos-tracker` is not installed. To try it without installing it:
 
 ```bash
 (cd trackers/mediapipe-py && uv sync)
-# the tracker is now at trackers/mediapipe-py/.venv/bin/handos-tracker-mp
+handos daemon --tracker trackers/mediapipe-py/.venv/bin/handos-tracker-mp
 ```
 
 ### The hand model
@@ -111,8 +115,6 @@ handos doctor
 
 ```bash
 handos daemon
-# tracker in the local virtualenv instead of on PATH
-handos daemon --tracker trackers/mediapipe-py/.venv/bin/handos-tracker-mp
 ```
 
 Press Ctrl+C (or send SIGTERM) to stop. On startup the daemon:
@@ -178,10 +180,10 @@ If Hyprland places the screens differently, `handos layout` then prints the moni
 
 ```yaml
 tracker:
-  command: [handos-tracker-mp]   # program and arguments
+  command: null                  # program and arguments; unset: handos-tracker, or else handos-tracker-mp
   camera: /dev/video0
   resolution: [640, 480]
-  fps: 30                        # highest rate; 15 when nothing moves, idle_fps without hands
+  fps: 30                        # highest rate, also used during recording unless paused
   idle_fps: 5
   filter: {min_cutoff: 1.5, beta: 8.0, d_cutoff: 1.0}         # 1€ filter, image landmarks
   filter_world: {min_cutoff: 1.5, beta: 15.0, d_cutoff: 1.0}  # 1€ filter, world landmarks
@@ -307,9 +309,9 @@ bind = SUPER, H, exec, handos toggle
 | `handos layout` | Arrange the screens as they stand on the desk (above). |
 | `handos calibrate [--output NAME] [--seconds S]` | Measure your reach and pinch, hands-free, with guidance on screen (above). `NAME` may be `all`. `S` is how long each position is held. |
 | `handos doctor` | Check the machine (above). |
-| `handos bench` | Against the running daemon: 20 s asleep, then 20 s with hands up. Prints CPU of daemon, tracker and compositor, daemon RSS, frame rate and capture → draw latency, and writes JSON to `bench/`. |
+| `handos bench` | Against the running daemon: 20 s asleep, then 20 s with hands up. Prints CPU of daemon, tracker and compositor, memory of daemon and tracker, frame rate and capture → draw latency, and writes JSON to `bench/`. |
 | `handos bench --jitter TRACE [--windows REPS.json] [--output WxH]` | Offline: replay a trace and report pointer jitter (px RMS) over the `hold` windows. |
-| `handos trace record FILE [--seconds S]` | Ask the running daemon to record its tracker packets until Ctrl+C or `S` seconds. |
+| `handos trace record FILE [--seconds S]` | Record tracker packets until Ctrl+C or `S` seconds. The daemon requests full rate even asleep, unless paused. If the camera must reopen, the timer starts with the first picture. |
 | `handos trace replay FILE [--speed X] [--headless] [--awake]` | Play a trace through your script on its own clock. `--speed 0` plays as fast as possible. Without `--headless`, the overlay appears and **the system pointer moves**. `--awake` starts awake. |
 | `handos trace render FILE --out VIDEO [--script S] [--size WxH] [--desktop H] [--background B] [--awake] [--captions]` | Turn a trace, or a choreography from `scenarios/`, into a video with sound. `B` is a colour, a picture or a video, and `H` the height of the desktop in logical pixels: a lower one makes everything larger. Touches nothing on the desktop. `--events LIST` also writes down every click, key, note and log line, `--camera FILM` puts the film the hands come from behind them, and `--scene FILE` takes the script and the answers from a choreography. |
 | `handos init`, `check`, `apply [--watch]`, `preview`, `rollback` | Work on your script ([Scripts](#scripts)). |
@@ -363,7 +365,7 @@ python3 tools/testbench/bench.py --live --size 1024x576
 
 With `--live` the film takes the place of the camera while handOs runs, so the tracker has to keep up with it. On a slow computer a small screen leaves it more time.
 
-It needs `cargo`, `uv`, `ffmpeg` and Docker; without Docker, only the run without a desktop. Your films stay in `recordings/`, which git ignores, and are never sent anywhere else.
+It needs `cargo`, `ffmpeg` and Docker; without Docker, only the run without a desktop. `--tracker trackers/mediapipe-py/.venv/bin/handos-tracker-mp` has the tracker in Python find the hands. Your films stay in `recordings/`, which git ignores, and are never sent anywhere else.
 
 ## Tests
 
@@ -380,7 +382,10 @@ cargo test -p handos-platform --features fake
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 
-# Python tracker tests
+# Only with a webcam: the tracker's own code for cameras
+cargo test -p handos-tracker --test camera -- --ignored
+
+# The tracker in Python
 (cd trackers/mediapipe-py && uv run pytest)
 
 # The recorder and the test bench
@@ -397,6 +402,7 @@ What the suites cover:
 | Suite | Checks |
 |---|---|
 | `handos-proto` tests and `tests/golden/` | Frame encoding round-trips (proptest) and a golden packet, `two_hands.bin`, that the Python encoder must also reproduce byte for byte |
+| `handos-tracker` | Every kind of step in the networks against the results of Google's own engine, with AVX2 and without; finding, following and numbering hands; the conversation with the daemon |
 | `handos-hands` | Hand identity, outlier rejection, 1€ filter and prediction on recorded traces |
 | `handos-gesture` `tests/engine*` | The trigger engine: taps, holds, sequences, claims, modes, lost hands, random input (proptest), and 50 recorded clicks |
 | `handos-scene`, `handos-render` | Canvas items, grabbing, tethers, strings that swing; the pictures themselves (software renderer, and the shaders with a software Vulkan driver if there is one) |
@@ -440,6 +446,7 @@ crates/
   handos-services/           sound, microphone, HTTP, providers, files, secrets
   handos-model/              the types they all share: triggers, items, commands, events
   handos-hands/              hand conditioning: stable identity, outliers, 1€ filter, prediction, features
+  handos-tracker/            the tracker: camera, hand model, one number for each hand; a program of its own
   handos-proto/              wire protocol: HandFrame encoding, control messages, .htrace files
   handos-platform/           what a desktop must offer, plus recording fakes (feature `fake`)
   handos-platform-wayland/   Wayland: overlay, pointer, keyboard, clipboard, screenshots, Hyprland windows
@@ -448,7 +455,7 @@ runtime/                     the starter script, the standard library and the ty
 examples/                    scripts to try and to copy from
 scenarios/                   choreographies for two hands, for the tests and `handos trace render`
 providers/                   speech and language models as separate programs (uv projects)
-trackers/mediapipe-py/       the Python MediaPipe tracker (uv project)
+trackers/mediapipe-py/       the tracker in Python (uv project)
 traces/                      recorded traces used by the tests
 packaging/systemd/           the user service
 website/                     the user documentation (Astro and Starlight)
@@ -467,17 +474,17 @@ The M0 spikes were deleted at the end of M1; their write-up and raw results are 
 | `set XDG_RUNTIME_DIR` | You're in a shell without a login session. Run from your desktop session, or `export XDG_RUNTIME_DIR=/run/user/$(id -u)`. |
 | `daemon already running` | Another daemon holds the lock. Stop it first. The lock is released automatically when that process exits, even if it crashed. |
 | `... must be a private directory owned by this user (0700)` | `$XDG_RUNTIME_DIR/handos` has the wrong owner or mode. Remove it and let the daemon recreate it. |
-| `could not start tracker` | `handos-tracker-mp` isn't on PATH. Install it with `uv tool install`, or pass `--tracker` with the full path. Under systemd, the unit adds `~/.local/bin` to PATH. |
+| `could not start tracker` | The tracker isn't on PATH ([Install](#install)). `handos doctor` says which one is missing; `--tracker` takes a full path. Under systemd, the unit adds `~/.cargo/bin` and `~/.local/bin` to PATH. |
 | `the daemon is not running` (exit 3) | Start it with `handos daemon` or `systemctl --user start handos`. |
 | Pinches don't click, or click by themselves | Run `handos calibrate`, which measures your open and closed pinch. Keep the hand facing the camera: a hand turned edge-on shrinks the pinch distance. |
 | The pointer can't reach the screen edges | Run `handos calibrate`, or widen `mapping.box`. |
 | The service starts but nothing appears | The user manager lacks `WAYLAND_DISPLAY`. See "Run as a service". |
-| `cannot open camera /dev/video0` | Wrong device or no permission. List devices with `v4l2-ctl --list-devices` and check you're in the `video` group. |
-| `model SHA-256 mismatch` | The downloaded model is corrupt or has changed upstream. Delete `~/.local/share/handos/models/hand_landmarker.task` and restart. |
+| `cannot use the camera /dev/video0` | The rest of the line says why: another program uses it, it is no camera, or you may not read it. List devices with `v4l2-ctl --list-devices` and check you're in the `video` group. |
+| `hand_landmarker.task is not the model that handOs was made for` | The download is damaged or the model has changed upstream. Delete the file; the tracker downloads it again. |
 | `ignoring malformed tracker packet` with `incompatible tracker protocol N` or `unsupported HandFrame protocol version N` | The tracker and daemon come from different versions. The daemon keeps running but drops every frame, logging this at most once per second. Reinstall the tracker from this checkout. |
 | My script does nothing, or stopped | `handos logs` says why; `handos inspect` shows the scores of every gesture while you move. |
 | No sound | `handos logs` says why (`no sound output: …`). With PipeWire, installing its ALSA plugin (`pipewire-alsa`) helps most often. |
-| Low fps in `tracker status` | MediaPipe on CPU takes about 30 ms per frame on a 2018 laptop, which limits it to about 15 fps there (see `docs/m0-spike-results.md`). A `performance` CPU governor helps. |
+| Low `fps` in `handos status` | `command` beside it says which tracker runs. The one in Python reached about 15 fps on a 2018 laptop; install `handos-tracker`. If it is that one, the room is probably too dark: cameras then take fewer pictures (`handos doctor` measures it). |
 
 ## License
 

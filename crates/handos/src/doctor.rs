@@ -5,7 +5,7 @@ use std::{
     env,
     fmt::Write as _,
     io::Read,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, ExitCode, Stdio},
     time::{Duration, Instant},
 };
@@ -14,16 +14,16 @@ use handos::{
     calibration::Calibration,
     packages::risky_combinations,
     paths,
-    settings::{ConfigError, Settings},
+    settings::{ConfigError, Settings, TRACKERS},
 };
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::scripts_cmd;
 
-/// The camera probe runs for two seconds; give it time to start Python and open the device.
+/// The camera probe runs for two seconds; give it time to start (Python, maybe) and open the device.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
-/// Below this, MediaPipe is starved: usually the room is too dark and exposure grows.
+/// Below this, the tracker is starved: usually the room is too dark and exposure grows.
 const MIN_CAMERA_FPS: f64 = 24.0;
 
 #[derive(Default)]
@@ -208,40 +208,28 @@ fn vulkan(r: &mut Report, driver: Option<String>) {
     }
 }
 
-/// `program` as the shell would find it.
-pub(crate) fn which(program: &str) -> Option<PathBuf> {
-    let candidate = Path::new(program);
-    if candidate.components().count() > 1 {
-        return is_executable(candidate).then(|| candidate.to_owned());
+/// The command of the tracker, if its program is there.
+fn tracker(r: &mut Report, settings: &Settings) -> Option<Vec<String>> {
+    const INSTALL: &str = "install it with `cargo install --locked --path crates/handos-tracker`";
+    let command = settings.tracker.program();
+    let program = command.first()?;
+    let Some(path) = paths::which(program) else {
+        let hint = match TRACKERS.iter().position(|name| name == program) {
+            Some(0) => format!("; {INSTALL}"),
+            Some(_) => "; install it with `uv tool install ./trackers/mediapipe-py`".into(),
+            None => String::new(),
+        };
+        r.fail("tracker", format!("`{program}` not found on PATH{hint}"));
+        return None;
+    };
+    r.ok("tracker", path.display().to_string());
+    if settings.tracker.command.is_none() && program != TRACKERS[0] {
+        r.info(
+            "tracker",
+            format!("`{}` needs much less memory; {INSTALL}", TRACKERS[0]),
+        );
     }
-    env::split_paths(&env::var_os("PATH")?)
-        .map(|dir| dir.join(program))
-        .find(|path| is_executable(path))
-}
-
-fn is_executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    path.metadata()
-        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
-
-fn tracker(r: &mut Report, settings: &Settings) -> Option<PathBuf> {
-    let program = settings.tracker.command.first()?;
-    match which(program) {
-        Some(path) => {
-            r.ok("tracker", path.display().to_string());
-            Some(path)
-        }
-        None => {
-            r.fail(
-                "tracker",
-                format!(
-                    "`{program}` not found on PATH; install it with `uv tool install ./trackers/mediapipe-py`"
-                ),
-            );
-            None
-        }
-    }
+    Some(command)
 }
 
 fn model(r: &mut Report) {
@@ -287,7 +275,7 @@ fn daemon_running() -> bool {
         .is_some_and(|path| std::os::unix::net::UnixStream::connect(path).is_ok())
 }
 
-fn camera(r: &mut Report, settings: &Settings, tracker: Option<&Path>) {
+fn camera(r: &mut Report, settings: &Settings, tracker: Option<&[String]>) {
     let t = &settings.tracker;
     if daemon_running() {
         r.info(
@@ -296,13 +284,13 @@ fn camera(r: &mut Report, settings: &Settings, tracker: Option<&Path>) {
         );
         return;
     }
-    if tracker.is_none() {
+    let Some([program, args @ ..]) = tracker else {
         r.fail("camera", "not probed: no tracker to probe with");
         return;
-    }
-    let mut command = Command::new(&t.command[0]);
+    };
+    let mut command = Command::new(program);
     command
-        .args(&t.command[1..])
+        .args(args)
         .args(["--probe", "--camera", &t.camera])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -457,7 +445,7 @@ fn providers(r: &mut Report, settings: &Settings) {
         let Some(program) = provider.command.first() else {
             continue;
         };
-        match which(program) {
+        match paths::which(program) {
             Some(path) => r.ok("provider", format!("{name}: {}", path.display())),
             None => r.fail("provider", format!("{name}: `{program}` not found on PATH")),
         }
@@ -465,7 +453,7 @@ fn providers(r: &mut Report, settings: &Settings) {
 }
 
 fn packages(r: &mut Report, settings: &Settings) {
-    match which("git") {
+    match paths::which("git") {
         Some(path) => r.ok("git", path.display().to_string()),
         None => r.warn("git", "not found; `handos pkg` needs it"),
     }

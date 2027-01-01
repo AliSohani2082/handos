@@ -380,6 +380,9 @@ pub const TAP_S: f32 = 0.4;
 pub const TAP_MOVE_HU: f32 = 0.3;
 pub const DOUBLE_TAP_GAP_S: f32 = 0.4;
 pub const SEQ_WITHIN_S: f32 = 0.8;
+/// Who holds something for so long is noticed in time, even if the hands are seen only five times a
+/// second until then.
+pub const PATIENT_S: f32 = 0.4;
 
 /// What a trigger's events report as `point`.
 #[derive(Clone, Debug)]
@@ -485,6 +488,27 @@ impl Trigger {
             any |= !negated && primitive.hand() == Some(HandSel::Any);
         });
         any
+    }
+
+    /// Whether it waits for somebody to hold something for a while, and nothing in it is over in a
+    /// moment.
+    pub fn patient(&self) -> bool {
+        let long = |hold: Hold| hold.or_move.is_none() && hold.seconds >= PATIENT_S;
+        self.hold.is_some_and(long) && self.steady()
+    }
+
+    fn steady(&self) -> bool {
+        let steady = match &*self.node {
+            // Who knows what a script looks at.
+            Node::Prim { primitive, .. } => {
+                !primitive.fires() && !matches!(primitive, Primitive::Custom { .. })
+            }
+            Node::All(parts) | Node::Any(parts) | Node::None(parts) => {
+                parts.iter().all(Self::steady)
+            }
+            Node::Seq { .. } => false,
+        };
+        steady && self.tap.is_none() && self.double_tap.is_none()
     }
 
     /// The hands (left, right) it needs tracked, with `Any` bound to `any`. What stands under
@@ -624,6 +648,41 @@ mod tests {
             pinch.family,
             Trigger::pinch(Role::Right, Finger::Index).family
         );
+    }
+
+    #[test]
+    fn only_holding_something_for_a_while_is_patient() {
+        let palm = || {
+            Trigger::new(Node::All(vec![
+                pose(HandSel::Any, Pose::Open),
+                Trigger::primitive(Primitive::Facing {
+                    hand: HandSel::Any,
+                    palm: true,
+                }),
+            ]))
+        };
+        assert!(palm().with_hold(0.5).patient());
+        assert!(!palm().patient() && !palm().with_hold(0.2).patient());
+        let mut drag = palm().with_hold(0.5);
+        drag.hold.as_mut().unwrap().or_move = Some(0.3);
+        assert!(!drag.patient());
+        // Whatever is over in a moment makes all of it so.
+        let quick = [
+            Trigger::primitive(Primitive::Shake {
+                hand: HandSel::Any,
+                axis: None,
+            }),
+            Trigger::pinch(HandSel::Any, Finger::Index).with_tap(0.3),
+            Trigger::new(Node::Seq {
+                first: Box::new(palm()),
+                then: Box::new(palm()),
+                within: SEQ_WITHIN_S,
+            }),
+        ];
+        for quick in quick {
+            let either = Trigger::new(Node::Any(vec![palm(), quick]));
+            assert!(!either.with_hold(0.5).patient());
+        }
     }
 
     #[test]

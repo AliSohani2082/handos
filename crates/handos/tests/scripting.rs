@@ -33,8 +33,8 @@ impl Drop for Daemon<'_> {
 impl<'a> Daemon<'a> {
     /// Starts it and waits until scripts run.
     fn start(home: &'a Home, args: &[&str]) -> Self {
-        // A tracker that sees nobody and says nothing.
-        let tracker = home.path("bin/handos-tracker-mp");
+        // A tracker that sees nobody and says nothing. It comes before one that is really installed.
+        let tracker = home.path("bin/handos-tracker");
         fs::write(&tracker, "#!/bin/sh\nexec sleep 1000\n").unwrap();
         fs::set_permissions(&tracker, fs::Permissions::from_mode(0o700)).unwrap();
         let log = File::create(home.path("daemon.log")).unwrap();

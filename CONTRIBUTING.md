@@ -76,6 +76,9 @@ cargo test --workspace
 cd trackers/mediapipe-py && uv run ruff check && uv run pytest
 ```
 
+After a change to the tracker's code for cameras, also run its test at a computer with a webcam:
+`cargo test -p handos-tracker --test camera -- --ignored`.
+
 A change that users notice also changes the user documentation in `website/`.
 `website/STYLE.md` says how its pages are written. The API reference there is
 made from `runtime/types/handos.d.luau`, so that one needs no second edit.

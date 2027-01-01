@@ -9,7 +9,7 @@
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::net::UnixStream,
+    os::unix::{fs::PermissionsExt, net::UnixStream},
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
     thread,
@@ -243,6 +243,38 @@ fn doctor_fails_and_names_the_missing_display() {
     assert!(stdout.contains("✗ tracker"), "{stdout}");
     assert!(stdout.contains("✓ settings"), "{stdout}");
     assert!(stdout.contains("failed: "), "{stdout}");
+}
+
+#[test]
+fn doctor_probes_the_camera_with_the_best_tracker_that_is_installed() {
+    let env = Env::new();
+    let bin = env.path("bin");
+    fs::create_dir(&bin).expect("mkdir");
+    let install = |name: &str, fps: u32| {
+        let probe = format!("#!/bin/sh\necho '{{\"fps\": {fps}, \"brightness\": 90}}'\n");
+        fs::write(bin.join(name), probe).expect("write");
+        fs::set_permissions(bin.join(name), fs::Permissions::from_mode(0o700)).expect("chmod");
+    };
+    let doctor = |expected: &[&str]| {
+        let mut command = env.handos();
+        let out = command.arg("doctor").env("PATH", &bin).output();
+        let said = text(&out.expect("run doctor").stdout);
+        for line in expected {
+            assert!(said.contains(line), "{line:?} is missing:\n{said}");
+        }
+    };
+    doctor(&[
+        "✗ tracker: `handos-tracker` not found on PATH; install it with `cargo install",
+        "✗ camera: not probed",
+    ]);
+    install("handos-tracker-mp", 28);
+    doctor(&[
+        "/bin/handos-tracker-mp\n",
+        "· tracker: `handos-tracker` needs much less memory",
+        "✓ camera: /dev/video0 at 28.0 fps",
+    ]);
+    install("handos-tracker", 30);
+    doctor(&["/bin/handos-tracker\n", "✓ camera: /dev/video0 at 30.0 fps"]);
 }
 
 #[test]

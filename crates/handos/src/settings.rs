@@ -14,6 +14,8 @@ use handos_hands::{Role, one_euro};
 use handos_host::Target;
 use serde::{Deserialize, Deserializer, de};
 
+use crate::paths;
+
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("read {path}: {source}")]
@@ -65,8 +67,8 @@ pub struct Settings {
 #[serde(deny_unknown_fields, default)]
 pub struct TrackerSettings {
     /// Program and arguments; the daemon appends `--socket`, `--camera`, `--width`,
-    /// `--height` and `--fps`.
-    pub command: Vec<String>,
+    /// `--height` and `--fps`. Unset, it is the first of [`TRACKERS`] that is installed.
+    pub command: Option<Vec<String>>,
     pub camera: String,
     pub resolution: [u32; 2],
     pub fps: f32,
@@ -75,11 +77,26 @@ pub struct TrackerSettings {
     pub filter_world: Filter,
 }
 
+/// The trackers that come with handOs. They find the same hands; the one around MediaPipe needs Python,
+/// eight times the memory and more time.
+pub const TRACKERS: [&str; 2] = ["handos-tracker", "handos-tracker-mp"];
+
+impl TrackerSettings {
+    /// The program to start, and its first arguments.
+    pub fn program(&self) -> Vec<String> {
+        self.command.clone().unwrap_or_else(|| {
+            let installed = TRACKERS
+                .into_iter()
+                .find(|name| paths::which(name).is_some());
+            vec![installed.unwrap_or(TRACKERS[0]).into()]
+        })
+    }
+}
+
 impl Default for TrackerSettings {
     fn default() -> Self {
         Self {
-            // Installed with `uv tool install ./trackers/mediapipe-py`.
-            command: vec!["handos-tracker-mp".into()],
+            command: None,
             camera: "/dev/video0".into(),
             resolution: [640, 480],
             fps: 30.0,
@@ -481,7 +498,8 @@ impl Settings {
 
     fn validate(&self) -> Result<(), String> {
         let t = &self.tracker;
-        if t.command.first().is_none_or(String::is_empty) {
+        if (t.command.as_ref()).is_some_and(|command| command.first().is_none_or(String::is_empty))
+        {
             return Err("tracker.command must name a program".into());
         }
         if !(t.fps > 0.0 && t.fps <= 30.0) {
@@ -596,6 +614,10 @@ mod tests {
     fn an_empty_or_missing_file_gives_the_defaults() {
         assert_eq!(parse("").unwrap(), Settings::default());
         assert_eq!(parse("# nothing yet\n").unwrap(), Settings::default());
+        assert_eq!(
+            parse("tracker: {command: null}").unwrap(),
+            Settings::default()
+        );
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
             Settings::load(&dir.path().join("missing.yaml")).unwrap(),
@@ -604,9 +626,10 @@ mod tests {
     }
 
     #[test]
-    fn defaults_are_the_measured_filters_and_the_mediapipe_tracker() {
+    fn defaults_are_the_measured_filters_and_a_tracker_that_is_installed() {
         let s = Settings::default();
-        assert_eq!(s.tracker.command, ["handos-tracker-mp"]);
+        assert_eq!(s.tracker.command, None);
+        assert!(TRACKERS.contains(&s.tracker.program()[0].as_str()));
         assert_eq!(s.tracker.filter.beta, 8.0);
         assert_eq!(s.tracker.filter_world.beta, 15.0);
         assert_eq!(s.pointer.hand, Hand::Right);
@@ -625,7 +648,7 @@ mod tests {
              control:\n  eval: false\n",
         )
         .unwrap();
-        assert_eq!(s.tracker.command, ["uv", "run", "handos-tracker-mp"]);
+        assert_eq!(s.tracker.program(), ["uv", "run", "handos-tracker-mp"]);
         assert_eq!(s.tracker.idle_fps, 5.0, "unset keys keep their defaults");
         assert_eq!(s.overlay.outputs, Outputs::Named(vec!["eDP-1".into()]));
         assert!(!s.overlay.skeleton);

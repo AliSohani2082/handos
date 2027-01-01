@@ -32,7 +32,7 @@ For the first three, an unset or relative override falls back to the default und
 
 | Location | Contents and removal |
 | --- | --- |
-| Data `models/hand_landmarker.task` | Cached MediaPipe model, verified before use. Remove it to force another download. Preserve a verified copy if you run offline. The tracker writes a temporary `.part` file beside it during the download. |
+| Data `models/hand_landmarker.task` | Cached MediaPipe model, verified before use. Remove it to force another download. Preserve a verified copy if you run offline. The tracker saves the model to a temporary file in the same directory before moving it into place. |
 | Data `packages/<name>/` | Git checkouts of installed packages, including the package's `package.yaml`, entry script and modules. Use `handos pkg remove` to remove a package and its configuration together. |
 | State `handos.lock` | Pinned package revisions. Keep it with your package declarations and checkouts to preserve the installed revisions. |
 | State `calibration.yaml` | Calibrated reach and pinch. Removing it resets those measurements on restart. |

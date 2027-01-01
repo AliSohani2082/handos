@@ -1,7 +1,7 @@
-//! `handos bench` (Task D6): the PRD budgets M1 can measure from inside.
+//! `handos bench` (Task D6): the PRD budgets that can be measured from inside.
 //!
 //! Live, against the running daemon: CPU of daemon, tracker and compositor asleep and with
-//! hands, daemon RSS, frame rate, and capture → draw latency. Offline (`--jitter`): replays a
+//! hands, memory of daemon and tracker, frame rate, and capture → draw latency. Offline (`--jitter`): replays a
 //! trace headless and reports pointer jitter over still windows. Motion-to-photon cannot be
 //! measured from inside; that stays a slow-motion video (Task D8).
 
@@ -194,37 +194,40 @@ pub fn jitter(
 
 // ---- live ------------------------------------------------------------------------------------
 
-/// User + system CPU ticks of every process in the group `pgid` (the tracker and whatever its
-/// wrapper started), or of the single process `pid`.
-fn cpu_ticks(pid: u32, whole_group: bool) -> u64 {
-    let read = |pid: &str| -> Option<(u64, u64)> {
-        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-        let rest: Vec<&str> = stat.rsplit_once(')')?.1.split_whitespace().collect();
-        // After the command: state(0) ppid(1) pgrp(2) … utime(11) stime(12).
-        let pgrp = rest.get(2)?.parse().ok()?;
-        let ticks = rest.get(11)?.parse::<u64>().ok()? + rest.get(12)?.parse::<u64>().ok()?;
-        Some((pgrp, ticks))
-    };
-    if !whole_group {
-        return read(&pid.to_string()).map_or(0, |(_, t)| t);
-    }
+/// The group of a process, and the user + system CPU ticks it used so far.
+fn stat(pid: u32) -> Option<(u32, u64)> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let rest: Vec<&str> = stat.rsplit_once(')')?.1.split_whitespace().collect();
+    // After the command: state(0) ppid(1) pgrp(2) … utime(11) stime(12).
+    let pgrp = rest.get(2)?.parse().ok()?;
+    let ticks = rest.get(11)?.parse::<u64>().ok()? + rest.get(12)?.parse::<u64>().ok()?;
+    Some((pgrp, ticks))
+}
+
+fn processes() -> impl Iterator<Item = u32> {
     fs::read_dir("/proc")
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
-        .filter_map(|e| e.file_name().to_str().map(str::to_owned))
-        .filter(|name| name.bytes().all(|b| b.is_ascii_digit()))
-        .filter_map(|name| read(&name))
-        .filter(|&(pgrp, _)| pgrp == u64::from(pid))
-        .map(|(_, t)| t)
+        .filter_map(|e| e.file_name().to_str()?.parse().ok())
+}
+
+/// The tracker leads a group of its own. Behind a wrapper such as `uv run` it is another process there.
+fn group(leader: u32) -> Vec<u32> {
+    processes()
+        .filter(|&pid| stat(pid).is_some_and(|(pgrp, _)| pgrp == leader))
+        .collect()
+}
+
+fn cpu_ticks(pids: &[u32]) -> u64 {
+    pids.iter()
+        .filter_map(|&pid| stat(pid))
+        .map(|(_, ticks)| ticks)
         .sum()
 }
 
 fn find_process(comm: &str) -> Option<u32> {
-    fs::read_dir("/proc")
-        .ok()?
-        .filter_map(Result::ok)
-        .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
+    processes()
         .find(|pid| fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| c.trim() == comm))
 }
 
@@ -252,9 +255,9 @@ struct Procs {
 fn measure(procs: &Procs, seconds: u64) -> [Option<f64>; 3] {
     let sample = || {
         [
-            Some(cpu_ticks(procs.daemon, false)),
-            procs.tracker.map(|p| cpu_ticks(p, true)),
-            procs.compositor.map(|p| cpu_ticks(p, false)),
+            Some(cpu_ticks(&[procs.daemon])),
+            procs.tracker.map(|p| cpu_ticks(&group(p))),
+            procs.compositor.map(|p| cpu_ticks(&[p])),
         ]
     };
     let before = sample();
@@ -290,7 +293,7 @@ pub fn live(seconds: u64) -> Result<()> {
     };
     if procs.tracker.is_none() {
         eprintln!(
-            "warning: no tracker running ({}); its CPU is not measured",
+            "warning: no tracker running ({}); it is not measured",
             status["tracker"]["state"]
         );
     }
@@ -308,10 +311,14 @@ pub fn live(seconds: u64) -> Result<()> {
     client.call("bench.run", json!({ "phase": "start" }))?;
     let hands = measure(&procs, seconds);
     let stats = client.call("bench.run", json!({ "phase": "stop" }))?;
-    client.call("clutch.sleep", Value::Null)?;
-
     let rss = rss_mib(daemon, "VmRSS:");
     let peak = rss_mib(daemon, "VmHWM:");
+    let tracker_rss = procs.tracker.map(|leader| {
+        let each = group(leader).into_iter();
+        each.filter_map(|pid| rss_mib(pid, "VmRSS:")).sum::<f64>()
+    });
+    client.call("clutch.sleep", Value::Null)?;
+
     let overhead = match (hands[2], asleep[2]) {
         (Some(h), Some(a)) => Some(h - a),
         _ => None,
@@ -326,6 +333,8 @@ pub fn live(seconds: u64) -> Result<()> {
         },
         "daemon_rss_mib": rss,
         "daemon_peak_rss_mib": peak,
+        "tracker": status["tracker"]["command"],
+        "tracker_rss_mib": tracker_rss,
         "frames": stats["frames"],
         "fps": stats["fps"],
         "capture_to_draw_ms": stats["latency_ms"],
@@ -335,20 +344,18 @@ pub fn live(seconds: u64) -> Result<()> {
     let pct = |v: Option<f64>| v.map_or("–".into(), |v| format!("{v:.1} %"));
     let ms = |v: &Value| v.as_f64().map_or("–".into(), |v| format!("{v:.1} ms"));
     let mib = |v: Option<f64>| v.map_or("–".into(), |v| format!("{v:.1} MiB"));
+    let both = |cpu: [Option<f64>; 3]| cpu[0].zip(cpu[1]).map(|(daemon, tracker)| daemon + tracker);
     println!("| Metric | Asleep | Hands | Budget |\n|---|---|---|---|");
     println!(
         "| Daemon CPU (one core) | {} | {} | |",
         pct(asleep[0]),
         pct(hands[0])
     );
+    println!("| Tracker CPU | {} | {} | |", pct(asleep[1]), pct(hands[1]));
     println!(
-        "| Tracker CPU | {} | {} | exempt until M5 |",
-        pct(asleep[1]),
-        pct(hands[1])
-    );
-    println!(
-        "| Daemon + tracker asleep | {} | | ≤ 3 % |",
-        pct(asleep[0].zip(asleep[1]).map(|(a, b)| a + b))
+        "| Daemon + tracker CPU | {} | {} | ≤ 3 % asleep, ≤ 35 % with hands |",
+        pct(both(asleep)),
+        pct(both(hands))
     );
     println!(
         "| Compositor CPU | {} | {} | |",
@@ -361,6 +368,7 @@ pub fn live(seconds: u64) -> Result<()> {
         mib(rss),
         mib(peak)
     );
+    println!("| Tracker RSS | | {} | ≤ 90 MB |", mib(tracker_rss));
     println!(
         "| Frame rate | | {:.1} fps | |",
         stats["fps"].as_f64().unwrap_or(0.0)

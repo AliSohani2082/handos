@@ -147,6 +147,8 @@ struct Run {
     fresh: bool,
     /// Ignores its trigger until that has been off once.
     blocked: bool,
+    /// Track and last sighting of a wake gesture held on entering sleep.
+    blocked_wake: Option<(u32, u64)>,
     active: bool,
     /// Since when a begun grab has been without its hand.
     suspended: Option<u64>,
@@ -161,6 +163,7 @@ impl Run {
             resources: listen.trigger.resources(bound),
             fresh: matches!(listen.scope, Scope::Mode(_)),
             blocked: false,
+            blocked_wake: None,
             active: false,
             suspended: None,
             changed: false,
@@ -218,6 +221,7 @@ impl Run {
     fn reset(&mut self) {
         self.tree.reset();
         self.blocked = false;
+        self.blocked_wake = None;
         self.fresh = true;
         self.changed = false;
     }
@@ -273,6 +277,25 @@ impl Run {
                 cancelled = true;
             }
         }
+        // At idle a single missed picture can outlast coasting. Absence alone does
+        // not release a held wake gesture while the same hand can still return.
+        if let Some((track, seen)) = self.blocked_wake
+            && self.blocked
+        {
+            let hand = self
+                .tree
+                .hand
+                .and_then(|role| frame.world.hand(role))
+                .filter(|hand| hand.quality != Quality::Lost);
+            if hand.is_none() && capture.saturating_sub(seen) < handos_hands::identity::GRACE_US {
+                return false;
+            }
+            if hand.is_none_or(|hand| hand.track_id != track) {
+                self.tree.reset();
+                self.blocked = false;
+                self.blocked_wake = None;
+            }
+        }
         let was_raw = self.tree.raw;
         frame.invalid_pinch = false;
         let value = self.tree.step(&listen.trigger, frame, true);
@@ -299,6 +322,14 @@ impl Run {
         if self.blocked {
             self.tree.forget_tap();
             self.blocked = self.tree.raw || (!was_raw && value.engaged && !value.pulse);
+            if matches!(&listen.scope, Scope::Mode(mode) if mode == "sleep") {
+                self.blocked_wake = self
+                    .tree
+                    .hand
+                    .and_then(|role| frame.world.hand(role))
+                    .filter(|_| self.blocked)
+                    .map(|hand| (hand.track_id, capture));
+            }
             return false;
         }
         if self.active {
@@ -479,6 +510,16 @@ impl Engine {
     pub fn trigger(&self, id: Id) -> Option<&Trigger> {
         let binding = self.bindings.iter().find(|b| b.listen.id == id);
         binding.map(|b| &b.listen.trigger)
+    }
+
+    /// Whether a glance at the hands now and then is enough for everything in modes that are live: it
+    /// all waits for something to be held, and nobody seems to begin.
+    pub fn patient(&self) -> bool {
+        let begins = |run: &Run| run.tree.value.engaged && !run.blocked && !run.active;
+        self.bindings
+            .iter()
+            .filter(|b| b.mode_level > 0 && !matches!(b.listen.scope, Scope::Grab { .. }))
+            .all(|b| b.listen.trigger.patient() && !b.runs.iter().any(begins))
     }
 
     /// Whether anything that is live right now needs `resource`.

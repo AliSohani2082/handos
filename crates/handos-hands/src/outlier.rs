@@ -24,6 +24,11 @@ impl Outlier {
         self.last = Some(*points);
         true
     }
+
+    /// Whether the last points were so far off that the next ones decide.
+    pub fn undecided(&self) -> bool {
+        self.rejected > 0
+    }
 }
 
 #[cfg(test)]
@@ -36,10 +41,10 @@ mod tests {
         let mut original = [[0.0; 3]; 21];
         original[5][0] = 0.1;
         let shifted = original.map(|[x, y, z]| [x + 0.2, y, z]);
-        assert!(gate.accept(&original));
+        assert!(gate.accept(&original) && !gate.undecided());
+        assert!(!gate.accept(&shifted) && gate.undecided());
         assert!(!gate.accept(&shifted));
-        assert!(!gate.accept(&shifted));
-        assert!(gate.accept(&shifted));
+        assert!(gate.accept(&shifted) && !gate.undecided());
         assert!(gate.accept(&shifted));
     }
 }
