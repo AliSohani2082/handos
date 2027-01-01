@@ -290,6 +290,9 @@ pub struct Hold {
     /// release that comes after either limit still counts: it begins and ends in one frame. That
     /// is a drag: at 15 fps a quick one can start and stop between two frames.
     pub or_move: Option<f32>,
+    /// Counts only while the trigger's point stays within this many hand units. Once it is further
+    /// away, the time begins anew from there.
+    pub still: Option<f32>,
     /// Draw the closing ring while it counts down.
     pub ring: bool,
 }
@@ -425,6 +428,7 @@ impl Trigger {
         self.hold = Some(Hold {
             seconds,
             or_move: None,
+            still: None,
             ring: true,
         });
         self

@@ -101,6 +101,90 @@ fn a_slow_click_works_at_the_edge_of_the_screen() {
     assert_eq!((down, down[0]), (up, 0.0));
 }
 
+/// As when it types, lifts a cup or touches a face.
+#[test]
+fn a_hand_that_shows_its_back_is_no_mouse() {
+    let away = r#"{"right": [
+        {"t": 0, "at": [0.3, 0.5], "pose": "ready", "turn": 180}, {"t": 0.5, "at": [0.6, 0.5]},
+        {"t": 0.6, "pose": "pinch"}, {"t": 0.8}, {"t": 0.9, "pose": "ready"}, {"t": 1.5},
+        {"t": 1.6, "pose": "pinch"}, {"t": 2.2}, {"t": 2.6, "at": [0.4, 0.6]}, {"t": 2.7, "pose": "ready"}, {"t": 3},
+        {"t": 3.1, "pose": "pinch_middle"}, {"t": 3.6}, {"t": 4, "at": [0.4, 0.3]}, {"t": 4.1, "pose": "ready"},
+        {"t": 4.5}
+    ]}"#;
+    let mut stage = Stage::new(POINTER);
+    stage.play(away);
+    assert_eq!(stage.input(), []);
+
+    // Then it turns round, and is one again.
+    stage.play(
+        r#"{"right": [
+            {"t": 0, "at": [0.4, 0.3], "pose": "ready", "turn": 180}, {"t": 0.4, "turn": 0},
+            {"t": 0.8, "at": [0.5, 0.5]}, {"t": 0.9, "pose": "pinch"}, {"t": 1}, {"t": 1.1, "pose": "ready"}, {"t": 1.5}
+        ]}"#,
+    );
+    assert_eq!(stage.buttons().len(), 2);
+
+    let mut stage = Stage::new("handos.std.pointer.setup({ back = true })");
+    stage.play(away);
+    let buttons = stage.buttons();
+    assert!(matches!(buttons[..], [_, _, _, _]), "{buttons:?}");
+}
+
+#[test]
+fn turning_a_palm_edge_on_prevents_a_new_click() {
+    let mut stage = Stage::new(POINTER);
+    stage.play(
+        r#"{"right": [
+            {"t": 0, "pose": "ready"}, {"t": 0.4}, {"t": 0.8, "turn": 74}, {"t": 1.3},
+            {"t": 1.4, "pose": "pinch"}, {"t": 1.5}, {"t": 1.6, "pose": "ready"}, {"t": 2}
+        ]}"#,
+    );
+    assert!(stage.buttons().is_empty());
+}
+
+#[test]
+fn a_drag_goes_on_while_the_hand_turns_round() {
+    let mut stage = Stage::new(POINTER);
+    stage.play(
+        r#"{"right": [
+            {"t": 0, "at": [0.4, 0.5], "pose": "ready"}, {"t": 0.5}, {"t": 0.6, "pose": "pinch"}, {"t": 1.1},
+            {"t": 1.5, "at": [0.5, 0.5]}, {"t": 1.9, "at": [0.6, 0.5], "turn": 180}, {"t": 2.2},
+            {"t": 2.3, "pose": "ready"}, {"t": 2.8}
+        ]}"#,
+    );
+    let buttons = stage.buttons();
+    let [(Button::Left, true, down), (Button::Left, false, up)] = buttons[..] else {
+        panic!("{buttons:?}");
+    };
+    assert!(up[0] > down[0] + 400.0, "{down:?} {up:?}");
+}
+
+#[test]
+fn a_scroll_goes_on_while_the_hand_turns_round() {
+    let mut stage = Stage::new(POINTER);
+    stage.play(
+        r#"{"right": [
+            {"t": 0, "at": [0.5, 0.6], "pose": "ready_middle"}, {"t": 0.5},
+            {"t": 0.6, "pose": "pinch_middle"}, {"t": 1.1},
+            {"t": 1.4, "at": [0.5, 0.55]}, {"t": 1.8, "turn": 180},
+            {"t": 2.3, "at": [0.5, 0.35]}, {"t": 2.6},
+            {"t": 2.7, "pose": "ready_middle"}, {"t": 3.1}
+        ]}"#,
+    );
+    let calls = stage.input();
+    let scrolled: f64 = calls
+        .iter()
+        .map(|call| match call {
+            InputCall::Axis(_, dy) => *dy,
+            InputCall::Button(..) => panic!("{calls:?}"),
+            _ => 0.0,
+        })
+        .sum();
+    // Most of the movement comes after the turn.
+    assert!(scrolled > 0.2 / 0.7 * 1080.0, "{scrolled}");
+    assert!(calls.contains(&InputCall::AxisStop));
+}
+
 #[test]
 fn a_finger_that_brushes_the_thumb_does_not_end_a_scroll_or_a_drag() {
     // Down the picture, with both fingers on the thumb for a while.
@@ -240,8 +324,19 @@ fn a_palm_wakes_and_a_fist_sends_to_sleep() {
         "sleep",
         "neither a fist nor the back of a hand"
     );
-    stage.play(r#"{"right": [{"t": 0, "pose": "open"}, {"t": 1}]}"#);
-    assert_eq!(stage.mode(), "default");
+    stage.play(r#"{"right": [{"t": 0, "pose": "open", "roll": 100}, {"t": 1}]}"#);
+    assert_eq!(stage.mode(), "sleep", "a hand on its side");
+    stage.wait(1.0).play(
+        r#"{"right": [
+            {"t": 0, "at": [0.4, 0.5], "pose": "open"}, {"t": 0.3, "at": [0.55, 0.5]}, {"t": 0.6, "at": [0.4, 0.5]},
+            {"t": 0.9, "at": [0.55, 0.5]}, {"t": 1.2, "at": [0.4, 0.5]}, {"t": 1.5, "at": [0.55, 0.5]}
+        ]}"#,
+    );
+    assert_eq!(stage.mode(), "sleep", "a hand that waves");
+    stage.play(
+        r#"{"right": [{"t": 0, "pose": "open", "roll": 100}, {"t": 1}, {"t": 1.3, "roll": 0}, {"t": 1.5}]}"#,
+    );
+    assert_eq!(stage.mode(), "default", "that then stands up");
     stage.play(r#"{"right": [{"t": 0, "pose": "fist"}, {"t": 0.6}]}"#);
     assert_eq!(stage.mode(), "default", "a short fist");
     stage.play(r#"{"right": [{"t": 0, "pose": "open"}, {"t": 0.5}, {"t": 0.6, "pose": "fist"}, {"t": 2}]}"#);
@@ -602,15 +697,16 @@ fn notes_have_names_and_scales() {
 #[test]
 fn nothing_is_asked_of_the_desktop_while_asleep() {
     // With its back to the camera: a palm would wake it.
+    let script = "handos.std.setup({ pointer = { back = true } })";
     let click = r#"{"right": [
         {"t": 0, "at": [0.3, 0.5], "pose": "ready", "turn": 180}, {"t": 0.4, "at": [0.6, 0.5]},
         {"t": 0.5, "pose": "pinch"}, {"t": 0.6}, {"t": 0.7, "pose": "ready"}, {"t": 1.2}
     ]}"#;
-    let mut awake = Stage::new(STARTER);
+    let mut awake = Stage::new(script);
     awake.play(click);
     assert_eq!(awake.buttons().len(), 2, "this is no click");
 
-    let mut stage = Stage::asleep(STARTER, Default::default(), Config::default());
+    let mut stage = Stage::asleep(script, Default::default(), Config::default());
     stage.play(click);
     assert!(stage.inline.desktop.input.calls.is_empty());
     let asked = |call: &&SystemCall| !matches!(call, SystemCall::Windows);

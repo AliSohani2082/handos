@@ -126,7 +126,7 @@ If the tracker fails to connect within 30 s or stops sending frames for 1 s, the
 
 ### Using it
 
-Wake handOs with an open palm held toward the camera for half a second (either hand), or with `handos toggle`. A green dot appears at the top right of the target output.
+Wake handOs with an open palm held still toward the camera, fingers up, for half a second (either hand), or with `handos toggle`. A green dot appears at the top right of the target output.
 
 | Gesture (right hand) | Action |
 |---|---|
@@ -136,6 +136,8 @@ Wake handOs with an open palm held toward the camera for half a second (either h
 | Thumb–middle pinch | Right click |
 | Thumb–middle pinch, then move up or down | Scroll |
 | Fist held 1 s, or 30 s without hands | Sleep |
+
+The palm has to face the camera. A hand that types, holds the mouse, lifts a cup or touches your face shows its back or its edge, and then the pointer stays where it is and a pinch does nothing. (In a script, `h.std.pointer.setup({ back = true })` makes the back count too.) If your hands crossed and handOs took one for the other, it puts that right after half a second.
 
 A pinch reads the fingers' speed as well as their distance: closing them quickly starts it early, and opening them wide lets go at once. A small gap has to show in two pictures, because the camera sees one now and then that is not there. The filters below hold the pointer still, but a pinch does not wait for them. Pinches are measured in the hand's own wrist-fixed frame (wrist at the origin, middle knuckle straight up), so turning the hand does not change them. The top corners show each visible hand in that frame (right hand top-right, left hand top-left), upright and still, with the thumb-to-index and thumb-to-middle lines turning green while a left or right click is on. Hand lines are white on a dark rim, so they read as dark on bright windows and light on dark ones.
 
@@ -466,7 +468,7 @@ The M0 spikes were deleted at the end of M1; their write-up and raw results are 
 | `... must be a private directory owned by this user (0700)` | `$XDG_RUNTIME_DIR/handos` has the wrong owner or mode. Remove it and let the daemon recreate it. |
 | `could not start tracker` | `handos-tracker-mp` isn't on PATH. Install it with `uv tool install`, or pass `--tracker` with the full path. Under systemd, the unit adds `~/.local/bin` to PATH. |
 | `the daemon is not running` (exit 3) | Start it with `handos daemon` or `systemctl --user start handos`. |
-| Pinches don't click, or click by themselves | Run `handos calibrate`, which measures your open and closed pinch. Keep the hand facing the camera: a hand turned edge-on shrinks the pinch distance. |
+| Pinches don't click, or click by themselves | Run `handos calibrate`, which measures your open and closed pinch. Keep the palm towards the camera: the back of a hand does not click, and a hand turned edge-on shrinks the pinch distance. |
 | The pointer can't reach the screen edges | Run `handos calibrate`, or widen `mapping.box`. |
 | The service starts but nothing appears | The user manager lacks `WAYLAND_DISPLAY`. See "Run as a service". |
 | `cannot open camera /dev/video0` | Wrong device or no permission. List devices with `v4l2-ctl --list-devices` and check you're in the `video` group. |

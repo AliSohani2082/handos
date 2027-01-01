@@ -1,8 +1,14 @@
 --!nonstrict
--- Waking and sleeping by hand: an open palm wakes, a fist sends to sleep, and so do empty hands after
--- a while.
+-- Waking and sleeping by hand: an open palm that keeps still wakes, a fist sends to sleep, and so do
+-- empty hands after a while.
 
 local h, g = handos, handos.gesture
+
+-- How far from upright the fingers may point to wake it, in radians. A hand on somebody's head lies on
+-- its side, and so does hair that is mistaken for a hand.
+local LEAN = 1
+-- How far the hand may stray while it is held up, in hand widths. Whoever waves shows an open palm, too.
+local STILL = 0.3
 
 local function setup(opts)
 	local config = h.config.clutch or {}
@@ -16,7 +22,13 @@ local function setup(opts)
 			g.pose({ hand = h.hand.any, is = "open" }),
 			g.facing({ hand = h.hand.any, side = "palm" }),
 		})
-		h.on(palm:hold(0.5), h.mode.wake, { mode = "sleep" })
+		local function wake(e)
+			local roll = e.hand.roll:get()
+			if roll and math.abs(roll) < LEAN then
+				h.mode.wake()
+			end
+		end
+		h.on(palm:hold(0.5, { still = STILL }), { began = wake, changed = wake }, { mode = "sleep" })
 	end
 	if o.sleep then
 		h.on(g.pose({ hand = h.hand.any, is = "fist" }):hold(1), h.mode.sleep, { mode = "any" })

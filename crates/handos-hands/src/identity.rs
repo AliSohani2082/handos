@@ -8,6 +8,9 @@ pub type Role = Handedness;
 const GRACE_US: u64 = 500_000;
 const MIN_SCORE: f32 = 0.8;
 const CONFIRM_FRAMES: u8 = 3;
+/// How long the tracker has to contradict a role before the hand changes it. After hands have crossed,
+/// each may go on with the track of the other one.
+const DOUBT_US: u64 = 500_000;
 /// Hands that cover less of each other than this are still told apart: held up close to the
 /// camera, two open hands touch with their thumbs.
 const OVERLAP: f32 = 0.4;
@@ -23,6 +26,8 @@ pub const fn index(role: Role) -> usize {
 struct Track {
     last_seen: u64,
     candidate: Option<(Role, u8)>,
+    /// Since when the tracker has taken it for the other hand.
+    doubt: Option<u64>,
 }
 
 #[derive(Default)]
@@ -58,10 +63,14 @@ impl Identity {
             }
             let track = self.tracks.entry(hand.track_id).or_default();
             track.last_seen = now_us;
-            if self.owners.contains(&Some(hand.track_id)) {
+            let unsure = overlap || hand.handedness_score < MIN_SCORE;
+            let role = self.owners.iter().position(|&o| o == Some(hand.track_id));
+            if let Some(role) = role {
+                track.doubt = (!unsure && role != index(hand.handedness))
+                    .then(|| track.doubt.unwrap_or(now_us));
                 continue;
             }
-            if overlap || hand.handedness_score < MIN_SCORE {
+            if unsure {
                 track.candidate = None;
                 continue;
             }
@@ -88,9 +97,27 @@ impl Identity {
         for (id, track) in &mut self.tracks {
             if !seen.contains(id) {
                 track.candidate = None;
+                track.doubt = None;
             }
         }
+        self.correct(now_us);
         self.owners
+    }
+
+    /// Gives a hand the other role if the tracker says so for long enough, and nobody disagrees who has
+    /// that role now.
+    fn correct(&mut self, now_us: u64) {
+        let wrong = self.owners.map(|owner| {
+            let since = owner.and_then(|id| self.tracks.get(&id)?.doubt);
+            since.is_some_and(|since| now_us.saturating_sub(since) >= DOUBT_US)
+        });
+        let agrees = |role: usize| wrong[role] || self.owners[role].is_none();
+        if wrong != [false; 2] && agrees(0) && agrees(1) {
+            self.owners.swap(0, 1);
+            for track in self.tracks.values_mut() {
+                track.doubt = None;
+            }
+        }
     }
 }
 
@@ -152,6 +179,53 @@ mod tests {
         assert_eq!(identity.update(&swapped, 6), [Some(2), Some(1)]);
         assert_eq!(identity.update(&[], 500_005), [Some(2), Some(1)]);
         assert_eq!(identity.update(&[], 500_006), [None; 2]);
+    }
+
+    /// `hands` say their track and the side that the tracker sees, for a while at 30 pictures a second.
+    fn watch(
+        identity: &mut Identity,
+        now: &mut u64,
+        seconds: f32,
+        hands: &[(u32, Role)],
+    ) -> [Option<u32>; 2] {
+        let hands: Vec<_> = hands
+            .iter()
+            .map(|&(id, handedness)| Hand {
+                handedness,
+                ..hand(id, id as f32)
+            })
+            .collect();
+        (0..(seconds * 30.0) as u32).fold([None; 2], |_, _| {
+            *now += 33_333;
+            identity.update(&hands, *now)
+        })
+    }
+
+    #[test]
+    fn hands_that_left_a_crossing_with_the_wrong_track_get_their_sides_back() {
+        use Handedness::{Left, Right};
+        let (mut identity, mut now) = (Identity::default(), 0);
+        let mut watch = |seconds, hands: &[_]| watch(&mut identity, &mut now, seconds, hands);
+        let (before, after) = ([(1, Left), (2, Right)], [(1, Right), (2, Left)]);
+        assert_eq!(watch(0.2, &before), [Some(1), Some(2)]);
+        assert_eq!(watch(0.4, &after), [Some(1), Some(2)]);
+        // One picture that agrees, and the doubt begins anew.
+        watch(0.04, &before);
+        assert_eq!(watch(0.4, &after), [Some(1), Some(2)]);
+        assert_eq!(watch(0.2, &after), [Some(2), Some(1)]);
+        assert_eq!(watch(2.0, &after), [Some(2), Some(1)]);
+    }
+
+    #[test]
+    fn a_side_that_another_hand_has_by_right_stays_there() {
+        use Handedness::{Left, Right};
+        let (mut identity, mut now) = (Identity::default(), 0);
+        let mut watch = |seconds, hands: &[_]| watch(&mut identity, &mut now, seconds, hands);
+        watch(0.2, &[(1, Left), (2, Right)]);
+        assert_eq!(watch(3.0, &[(1, Right), (2, Right)]), [Some(1), Some(2)]);
+        // As soon as that one is gone for good, there is nobody left to disagree.
+        assert_eq!(watch(0.4, &[(1, Right)]), [Some(1), Some(2)]);
+        assert_eq!(watch(0.2, &[(1, Right)]), [None, Some(1)]);
     }
 
     #[test]

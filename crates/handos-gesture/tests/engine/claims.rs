@@ -190,6 +190,66 @@ fn a_hand_that_comes_back_as_a_fist_cancels_its_grab() {
     }
 }
 
+/// Each hand turns out to be the other one. The right one is closed now if `closed`.
+fn change_sides(r: &mut Rig, closed: bool) {
+    r.put(LEFT, false);
+    r.put(RIGHT, closed);
+    for (hand, track) in r.world.hands.iter_mut().zip([2, 1]) {
+        hand.as_mut().unwrap().track_id = track;
+    }
+}
+
+#[test]
+fn a_pinch_does_not_begin_because_its_hand_gets_its_side_back() {
+    let own_thresholds = Trigger::new(Node::Prim {
+        primitive: Primitive::Pinch {
+            hand: RIGHT.into(),
+            finger: Finger::Index,
+        },
+        enter: 0.7,
+        exit: 0.4,
+    });
+    for trigger in [pinch(), own_thresholds] {
+        let mut r = Rig::new(33_333);
+        r.wait(1, trigger);
+        r.put(LEFT, true);
+        for _ in 0..3 {
+            assert!(r.close(false).is_empty());
+        }
+        change_sides(&mut r, true);
+        for _ in 0..5 {
+            assert!(r.tick().is_empty());
+        }
+        r.right().pinch[1] = 0.0;
+        assert!(r.tick().is_empty());
+        r.right().pinch[1] = 1.0;
+        let events: Vec<_> = (0..3).flat_map(|_| r.tick()).collect();
+        assert_eq!(events[0], (1, Began));
+    }
+}
+
+#[test]
+fn what_a_mistaken_hand_holds_is_not_handed_to_the_other_one() {
+    for closed in [false, true] {
+        for scope in [GRAB, Scope::Wait] {
+            let mut r = Rig::new(33_333);
+            r.listen(1, pinch(), scope, PROCESS);
+            r.put(LEFT, false);
+            r.close(false);
+            assert_eq!(r.close(true), [(1, Began)]);
+            change_sides(&mut r, closed);
+            assert_eq!(
+                r.tick(),
+                [(1, Cancelled)],
+                "the other hand closed: {closed}"
+            );
+            for _ in 0..5 {
+                assert!(r.tick().is_empty());
+            }
+        }
+    }
+}
+
 #[test]
 fn rank_compares_priority_then_size_then_registration_order_and_claims_are_atomic() {
     let mut r = Rig::new(33_333);

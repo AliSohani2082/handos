@@ -181,12 +181,17 @@ pub(super) fn register(raw: &Raw) -> mlua::Result<()> {
         let mut trigger = lasting(a)?;
         let seconds = a.seconds(1, "seconds")?;
         let o = a.opts(2)?;
-        trigger.hold = Some(Hold {
+        let hold = Hold {
             seconds,
             or_move: o.positive("or_move")?,
+            still: o.positive("still")?,
             ring: o.bool("ring")?.unwrap_or(true),
-        });
+        };
         o.finish()?;
+        if hold.or_move.is_some() && hold.still.is_some() {
+            return Err(ApiError::invalid("`or_move` does not go with `still`").into());
+        }
+        trigger.hold = Some(hold);
         Ok(TriggerRef(trigger))
     })?;
     raw.add("tap", "trigger:tap", |_, a| {

@@ -128,6 +128,7 @@ fn an_empty_picture_counts_from_the_moment_of_waking() {
             hold: Some(Hold {
                 seconds: 1.0,
                 or_move: None,
+                still: None,
                 ring: false,
             }),
             ..Trigger::new(Node::None(vec![hand]))

@@ -44,7 +44,7 @@ const STEPS: [u64; 2] = [66_667, 33_333];
 fn hand(role: Role, closed: bool) -> HandView {
     synth_view(
         &SynthHand::pinching(role, [0.5; 2], if closed { 0.1 } else { 0.8 }),
-        1,
+        1 + index(role) as u32,
         0,
     )
 }
@@ -58,6 +58,7 @@ fn drag(trigger: &Trigger) -> Trigger {
         hold: Some(Hold {
             seconds: 0.3,
             or_move: Some(0.3),
+            still: None,
             ring: true,
         }),
         ..trigger.clone()
@@ -280,6 +281,43 @@ fn tap_and_hold_split_at_the_exact_time_limit_and_only_or_move_catches_a_late_re
         assert_eq!(r.close(false), [(2, Began), (2, Ended)]);
         assert_eq!(r.events[0].duration, 0.3);
         assert_eq!(r.events[1].duration, 0.3);
+    }
+}
+
+#[test]
+fn a_hold_that_wants_a_still_hand_begins_anew_wherever_the_hand_goes() {
+    let holds = |still| Trigger {
+        hold: Some(Hold {
+            seconds: 0.5,
+            or_move: None,
+            still,
+            ring: true,
+        }),
+        ..Trigger::primitive(Primitive::Pose {
+            hand: RIGHT.into(),
+            is: Pose::Open,
+        })
+    };
+    for dt in STEPS {
+        let mut r = Rig::new(dt);
+        r.wait(1, holds(None));
+        r.wait(2, holds(Some(0.3)));
+        // The palm goes to and fro twice a second, by `swing` hand units to either side.
+        let show = |r: &mut Rig, swing: f32, seconds: f32| {
+            let until = r.now + (seconds * 1e6) as u64;
+            let mut began = vec![];
+            while r.now < until {
+                let mut hand = SynthHand::open(RIGHT, [0.5; 2]);
+                let way = (r.now as f32 * 1e-6 * 2.0 * std::f32::consts::TAU).sin();
+                hand.at[0] += swing * way * hand.size * 0.75;
+                r.world.hands[1] = Some(synth_view(&hand, 2, r.now));
+                began.extend(r.tick().into_iter().filter(|e| e.1 == Began).map(|e| e.0));
+            }
+            began
+        };
+        assert_eq!(show(&mut r, 1.0, 3.0), [1], "somebody waves");
+        assert!(r.engine.holds().all(|ring| ring.progress < 0.7));
+        assert_eq!(show(&mut r, 0.02, 1.0), [2], "and then keeps still");
     }
 }
 

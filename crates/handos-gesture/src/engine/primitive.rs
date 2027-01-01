@@ -112,7 +112,7 @@ impl Leaf {
                     return Value::default();
                 };
                 let score = hand.pinch[*finger as usize];
-                let folded = hand.folded[*finger as usize];
+                let folded = frame.mistaken[index(hand.role)] || hand.folded[*finger as usize];
                 frame.invalid_pinch |= !score.is_finite();
                 let shared = frame.pinches[index(hand.role)][*finger as usize];
                 let default = limits.enter == PINCH.enter && limits.exit == PINCH.exit;

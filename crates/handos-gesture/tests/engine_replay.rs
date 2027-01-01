@@ -36,6 +36,7 @@ fn the_index_pinch_family_catches_the_recorded_clicks() {
         hold: Some(Hold {
             seconds: 0.4,
             or_move: Some(0.3),
+            still: None,
             ring: false,
         }),
         ..pinch.clone()

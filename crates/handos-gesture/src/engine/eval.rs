@@ -311,9 +311,18 @@ impl Eval {
         if root || t.hold.is_some() || is_tap(t) {
             self.locate(frame, input.crossing, began);
         }
-        if began {
+        let strayed = !was_on
+            && t.hold
+                .and_then(|hold| hold.still)
+                .is_some_and(|limit| self.timing.travel > limit);
+        if strayed {
+            self.locate(frame, None, true);
+        }
+        if began || strayed {
             self.timing.start = now;
             self.timing.origin = self.point;
+        }
+        if began {
             self.timing.muted = false;
         }
         let duration = self.duration(now);
