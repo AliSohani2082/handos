@@ -16,7 +16,7 @@ movement of your hand through all of them.
 
 | Part | What it does |
 | --- | --- |
-| Tracker | A Python program that reads the webcam and finds 21 points on each hand with MediaPipe. Only these points leave it. It throws the pictures away. |
+| Tracker | Reads the webcam and finds 21 points on each hand using the MediaPipe model. The native tracker and the optional Python tracker both send landmarks to the daemon and discard the pictures. |
 | Host | The heart of the daemon. It turns points into hands, recognises gestures, keeps the canvas and the modes, and moves the pointer. |
 | Scripts | Your Luau scripts, the packages and the standard library. They run on a thread of their own. |
 | Overlay | A transparent layer over your windows, on which handOs draws. Your mouse clicks through it. |

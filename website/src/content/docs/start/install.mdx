@@ -5,7 +5,7 @@ description: Build handOs and its webcam tracker, then check your Linux desktop.
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Install the `handos` command and the MediaPipe tracker. When you start the daemon, it starts the tracker for you.
+Install the `handos` command and the native tracker. When you start the daemon, it starts the tracker for you.
 
 ## Requirements
 
@@ -13,7 +13,7 @@ Install the `handos` command and the MediaPipe tracker. When you start the daemo
 - On Wayland, a compositor with wlr layer shell and version 2 or later of the wlr virtual pointer manager, such as Hyprland, Sway or labwc. GNOME and KDE Plasma on Wayland lack the required virtual pointer protocol. Other desktop features can depend on additional protocols.
 - On X11, a server with XTEST and SHAPE 1.1. A compositing window manager such as XFCE's improves overlay transparency.
 - A webcam your user can open. The default device is `/dev/video0`.
-- Stable Rust and Cargo, Python 3.12 or newer, uv and Git.
+- Stable Rust, Cargo and Git.
 
 On Wayland, the overlay also needs a working Vulkan driver. Sound is optional. handOs tries ALSA and can fall back to `pw-cat` or `pacat`.
 
@@ -49,16 +49,18 @@ sudo dnf install gcc-c++ pkgconf alsa-lib-devel wayland-devel libxkbcommon-devel
 git clone https://github.com/AliSohani2082/handos.git handos
 cd handos
 cargo install --locked --path crates/handos
-uv tool install ./trackers/mediapipe-py
+cargo install --locked --path crates/handos-tracker
 ```
 
-With the default install locations, put `~/.cargo/bin` and `~/.local/bin` on your `PATH`. Run `uv tool update-shell` and open a new shell if uv's tool directory is missing. Use `command -v handos handos-tracker-mp` to check that the shell finds both commands.
+Put `~/.cargo/bin` on your `PATH` if you use the default install location. Run `command -v handos handos-tracker` to check that your shell finds both commands.
+
+If you prefer the Python tracker, install Python 3.12 or newer and uv, then run `uv tool install ./trackers/mediapipe-py`. Put uv's tool directory on your `PATH`. To select it when both trackers are installed, set `tracker: {command: [handos-tracker-mp]}` in [your settings](/reference/settings/#tracker).
 
 ## Prepare the hand model
 
 The first time it starts, the tracker downloads `hand_landmarker.task` and checks it against a pinned SHA-256 checksum. The default path is `~/.local/share/handos/models/hand_landmarker.task`. If you set an absolute `XDG_DATA_HOME`, use its `handos/models/` subdirectory.
 
-For an offline machine, copy the verified model from a working installation of the same version. Prepare the Rust build and Python dependencies while you still have network access, or provision those dependencies separately. The camera and gesture recognition can then run offline.
+For an offline machine, copy the verified model from a working installation of the same version. Install the command and your chosen tracker while you still have network access. The camera and gesture recognition can then run offline.
 
 ## Check the installation
 
@@ -80,16 +82,16 @@ The check prints a tick for success, a cross for failure, an exclamation mark fo
 
 ## Update or remove handOs
 
-From the checkout, run `git pull`, repeat the Cargo install command and run `uv tool install --reinstall ./trackers/mediapipe-py`. Update the daemon and tracker together, then restart the daemon. If it runs as a service, follow [the service update steps](/start/service/).
+From the checkout, run `git pull` and repeat both Cargo install commands. If you also use the Python tracker, run `uv tool install --reinstall ./trackers/mediapipe-py`. Restart the daemon. If it runs as a service, follow [the service update steps](/start/service/).
 
 To remove handOs, stop the daemon first. If you enabled the user service, disable and remove it using [the service instructions](/start/service/). Then run:
 
 ```bash
 cargo uninstall handos
-uv tool uninstall handos-tracker-mp
+cargo uninstall handos-tracker
 ```
 
-See [Files and directories](/reference/files/) to decide which settings and saved data to keep.
+If you installed the Python tracker, run `uv tool uninstall handos-tracker-mp` to remove it. See [Files and directories](/reference/files/) to decide which settings and saved data to keep.
 
 ## Next
 

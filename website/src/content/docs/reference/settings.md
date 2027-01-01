@@ -17,7 +17,7 @@ A successful apply restarts the tracker if any tracker setting changed. The daem
 
 | Key | Type | Default | Allowed values and effect |
 | --- | --- | --- | --- |
-| `command` | List of strings | `[handos-tracker-mp]` | First entry must be a non-empty program name or path. The rest are its arguments. |
+| `command` | List of strings | Automatic | The daemon looks for `handos-tracker` on `PATH` first, then `handos-tracker-mp`. To choose a tracker, give a non-empty program name or path followed by its arguments. |
 | `camera` | String | `/dev/video0` | Camera passed to the tracker. |
 | `resolution` | Pair of integers | `[640, 480]` | Capture width and height in pixels. Each is a positive 32-bit unsigned integer. |
 | `fps` | Number | `30` | Maximum capture rate, greater than 0 and at most 30. The intermediate rate is half this value or the idle rate, whichever is higher. |
@@ -145,7 +145,6 @@ This file spells out the defaults, including empty mappings for providers and pa
 
 ```yaml title="handos.yaml"
 tracker:
-  command: [handos-tracker-mp]
   camera: /dev/video0
   resolution: [640, 480]
   fps: 30

@@ -27,7 +27,9 @@ A hand unit is the width of the palm. What it costs, as a part of one processor 
 
 The daemon asks for 30 pictures a second while hands move fast or pinch, for 15 while they rest, and for 5 while nobody is there.
 
-It used to ask for 15 to 30 while handOs was asleep, too, as soon as a hand was in the picture, for example on the keyboard. Now it asks for 5 then, and looks closer only when somebody seems to begin the gesture that wakes it. In a film of somebody at a desk, whose hands are in the picture most of the time, that makes 8 pictures a second in place of 25, and 16 % of a core in place of 44 % with the tracker in Rust. The one in Python used to need 58 % there. A palm that comes into the picture wakes it a little sooner than before: it counts after three pictures, and those no longer are a fifth of a second apart.
+With the starter script, handOs can stay at `tracker.idle_fps` (5 by default) while asleep even with hands on the keyboard. It speeds up when a hand comes into view or begins the wake gesture. A script that listens for a swipe during sleep keeps the rate above idle while hands are visible.
+
+In a film of somebody at a desk, whose hands are in the picture most of the time, that makes 8 pictures a second in place of 25, and 16 % of a core in place of 44 % with the tracker in Rust. The one in Python used to need 58 % there. A palm that comes into the picture wakes it a little sooner than before because the three pictures it takes to recognise the hand are closer together.
 
 ## What is not reached
 

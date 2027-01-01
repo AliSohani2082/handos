@@ -25,7 +25,7 @@ Starts the daemon in the foreground. No existing daemon needed. It logs to stder
 
 | Option | Effect |
 | --- | --- |
-| `--tracker PATH` | Replace the tracker program and arguments from settings. By default the daemon uses `tracker.command`. |
+| `--tracker PATH` | Override the [tracker selection](/reference/settings/#tracker) for this run. |
 | `--record FILE` | Write valid tracker packets to a new trace file while the daemon runs. By default it records nothing. |
 | `--headless` | Run the pipeline without drawing or sending desktop input. By default desktop output is enabled. |
 | `--replay FILE` | Use a trace or a JSON choreography in place of live tracking. By default the daemon starts the tracker. |
@@ -166,7 +166,9 @@ Lists packages in configuration order with version, commit, source, disabled sta
 
 ### trace record
 
-`handos trace record FILE [--seconds S]` needs the daemon. Records its tracker packets to a new file and reports the recording status on stderr. It stops on Ctrl-C by default. Use a positive duration in seconds to stop automatically. Recording fails if the destination already exists. Example: `handos trace record gestures.htrace --seconds 5`.
+`handos trace record FILE [--seconds S]` asks the daemon to record tracker packets to a new file and reports progress on stderr. Recording fails if the destination already exists. The daemon requests the full frame rate even during sleep, unless tracking is paused.
+
+Press Ctrl-C to stop, or give a positive duration in seconds. If the camera needs to reopen, a timed recording waits up to 30 seconds for the first picture before starting the timer. For example, run `handos trace record gestures.htrace --seconds 5`.
 
 ### trace replay
 

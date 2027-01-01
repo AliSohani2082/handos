@@ -183,7 +183,7 @@ tracker:
   command: null                  # program and arguments; unset: handos-tracker, or else handos-tracker-mp
   camera: /dev/video0
   resolution: [640, 480]
-  fps: 30                        # highest rate; 15 when nothing moves, idle_fps without hands and asleep
+  fps: 30                        # highest rate, also used during recording unless paused
   idle_fps: 5
   filter: {min_cutoff: 1.5, beta: 8.0, d_cutoff: 1.0}         # 1€ filter, image landmarks
   filter_world: {min_cutoff: 1.5, beta: 15.0, d_cutoff: 1.0}  # 1€ filter, world landmarks
@@ -311,7 +311,7 @@ bind = SUPER, H, exec, handos toggle
 | `handos doctor` | Check the machine (above). |
 | `handos bench` | Against the running daemon: 20 s asleep, then 20 s with hands up. Prints CPU of daemon, tracker and compositor, memory of daemon and tracker, frame rate and capture → draw latency, and writes JSON to `bench/`. |
 | `handos bench --jitter TRACE [--windows REPS.json] [--output WxH]` | Offline: replay a trace and report pointer jitter (px RMS) over the `hold` windows. |
-| `handos trace record FILE [--seconds S]` | Ask the running daemon to record its tracker packets until Ctrl+C or `S` seconds. Meanwhile it looks at every picture of the camera, even asleep. |
+| `handos trace record FILE [--seconds S]` | Record tracker packets until Ctrl+C or `S` seconds. The daemon requests full rate even asleep, unless paused. If the camera must reopen, the timer starts with the first picture. |
 | `handos trace replay FILE [--speed X] [--headless] [--awake]` | Play a trace through your script on its own clock. `--speed 0` plays as fast as possible. Without `--headless`, the overlay appears and **the system pointer moves**. `--awake` starts awake. |
 | `handos trace render FILE --out VIDEO [--script S] [--size WxH] [--desktop H] [--background B] [--awake] [--captions]` | Turn a trace, or a choreography from `scenarios/`, into a video with sound. `B` is a colour, a picture or a video, and `H` the height of the desktop in logical pixels: a lower one makes everything larger. Touches nothing on the desktop. `--events LIST` also writes down every click, key, note and log line, `--camera FILM` puts the film the hands come from behind them, and `--scene FILE` takes the script and the answers from a choreography. |
 | `handos init`, `check`, `apply [--watch]`, `preview`, `rollback` | Work on your script ([Scripts](#scripts)). |
