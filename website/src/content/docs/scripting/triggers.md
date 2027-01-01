@@ -95,7 +95,7 @@ Each modifier returns a new trigger. Save the original when you want several ver
 
 | Modifier | Effect |
 | --- | --- |
-| `:hold(seconds, opts?)` | Begins once the gesture lasts this long. Optional `or_move` starts it sooner if the hand moves that many hu. The progress ring defaults to on. Set `ring = false` to hide it. |
+| `:hold(seconds, opts?)` | Begins once the gesture lasts this long. Use `or_move` to start sooner if the hand moves that many hu, or `still` to restart the timer if it moves farther than that many hu. Choose only one. Set `ring = false` to hide the progress ring. |
 | `:tap(max?)` | Fires on release if the gesture lasted less than `max` seconds (default 0.4) and moved less than 0.3 hu. Also accepts `{ max = ... }`. |
 | `:double_tap(gap?)` | Fires on release of the second valid tap. Each tap uses the default duration and movement limits. The second must begin within `gap` seconds of the first release (default 0.4). Also accepts `{ gap = ... }`. |
 | `:cooldown(seconds)` | Blocks a new start for this long after an end, cancellation or fire. Both hands share a binding's cooldown. |

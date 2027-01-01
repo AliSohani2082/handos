@@ -420,12 +420,13 @@ declare handos: {
 		-- `opts` over `defaults`; an option that has no default is an error. `call` is the name the
 		-- message uses.
 		options: (call: string, opts: any, defaults: { [string]: any }) -> any,
-		-- The hand as a mouse: pinch to click, hold to drag, middle finger to right click and,
-		-- held, to scroll.
+		-- The hand as a mouse, with its palm towards the camera: pinch to click, hold to drag,
+		-- middle finger to right click and, held, to scroll.
 		pointer: {
 			setup: (opts: PointerSetup?) -> (),
 		},
-		-- Waking and sleeping by hand: an open palm wakes, a fist or an empty picture sleeps.
+		-- Waking and sleeping by hand: an open palm held still with the fingers up wakes, a fist or
+		-- an empty picture sleeps.
 		clutch: {
 			setup: (opts: ClutchSetup?) -> (),
 		},
@@ -673,6 +674,9 @@ export type ThresholdOptions = {
 export type HoldOptions = {
 	-- Also begins as soon as the hand has moved this far, in hu: a drag. Default: never.
 	or_move: number?,
+	-- The hand has to keep still: when it has moved further than this, in hu, the time begins
+	-- anew. Good for pointing at something for a while. Default: it may move.
+	still: number?,
 	-- Whether to draw the ring that fills while it counts. Default true.
 	ring: boolean?,
 }
@@ -1590,6 +1594,9 @@ export type PointerSetup = {
 	right_click: boolean?,
 	-- A held middle-finger pinch scrolls. Default true.
 	scroll: boolean?,
+	-- It is also the mouse while the camera sees its back, as when it types, lifts a cup or
+	-- touches your face. Default false.
+	back: boolean?,
 	-- Default "default".
 	mode: string?,
 }

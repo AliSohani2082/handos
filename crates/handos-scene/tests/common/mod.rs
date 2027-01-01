@@ -103,7 +103,8 @@ impl Stage {
     }
 
     pub fn show(&mut self, hand: SynthHand) {
-        self.world.hands[index(hand.role)] = Some(synth_view(&hand, 1, self.now_us));
+        self.world.hands[index(hand.role)] =
+            Some(synth_view(&hand, 1 + index(hand.role) as u32, self.now_us));
     }
 
     pub fn lose(&mut self, role: Role) {

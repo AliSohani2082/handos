@@ -97,6 +97,9 @@ struct Frame<'a> {
     now: u64,
     /// Hands that vanished, or came back as another track, in this very frame.
     lost_track: [bool; 2],
+    /// Hands that had been taken for the other one until this very frame. What they are doing did
+    /// not begin now, so they count as folded: their fingers have to part first.
+    mistaken: [bool; 2],
     /// The tree being evaluated belongs to a grab whose hand came back in time.
     resume: bool,
     /// A pinch that turned into a fist, or a broken sensor sample: neither is letting go.
@@ -511,23 +514,26 @@ impl Engine {
             .collect()
     }
 
-    /// Updates the shared pinch phases and says which hands were lost in this frame.
-    fn track(&mut self, world: &Snapshot, now: u64) -> [bool; 2] {
-        std::array::from_fn(|i| {
-            let hand = world.hands[i]
-                .as_ref()
-                .filter(|h| h.quality != Quality::Lost);
-            let id = hand.map(|h| h.track_id);
-            let lost = self.tracks[i].is_some() && self.tracks[i] != id;
-            if lost {
+    /// Updates the shared pinch phases and says which hands were lost in this frame, and which had
+    /// been mistaken for the other one.
+    fn track(&mut self, world: &Snapshot, now: u64) -> [[bool; 2]; 2] {
+        let hands = world
+            .hands
+            .each_ref()
+            .map(|h| h.as_ref().filter(|h| h.quality != Quality::Lost));
+        let ids = hands.map(|h| h.map(|h| h.track_id));
+        let before = std::mem::replace(&mut self.tracks, ids);
+        let lost = [0, 1].map(|i| before[i].is_some() && before[i] != ids[i]);
+        let mistaken = [0, 1].map(|i| ids[i].is_some() && ids[i] == before[1 - i]);
+        for (i, hand) in hands.into_iter().enumerate() {
+            if lost[i] {
                 self.phases[i] = Default::default();
             }
-            self.tracks[i] = id;
             for finger in Finger::ALL {
                 let j = finger as usize;
                 let phase = &mut self.phases[i][j];
                 let quality = hand.map_or(Quality::Lost, |h| h.quality);
-                let folded = hand.is_some_and(|h| h.folded[j]);
+                let folded = mistaken[i] || hand.is_some_and(|h| h.folded[j]);
                 let strength = hand.map(|h| h.pinch[j]);
                 let event = phase.update(strength, folded, quality, now, primitive::PINCH);
                 let view = &mut self.pinches[i][j];
@@ -541,8 +547,8 @@ impl Engine {
                         .unwrap_or_default();
                 }
             }
-            lost
-        })
+        }
+        [lost, mistaken]
     }
 
     /// Evaluates one tracking frame and appends its events to `out`: endings and cancellations
@@ -559,8 +565,10 @@ impl Engine {
         self.signals.begin_frame(now_us);
         self.candidates.clear();
         self.held.clear();
+        let [lost_track, mistaken] = self.track(world, now_us);
         let mut frame = Frame {
-            lost_track: self.track(world, now_us),
+            lost_track,
+            mistaken,
             world,
             now: now_us,
             signals: &mut self.signals,
