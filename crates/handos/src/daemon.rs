@@ -468,7 +468,8 @@ impl Daemon {
 
     fn desired_rate(&self) -> TrackerRate {
         let t = &self.settings.tracker;
-        if self.session.is_some() && !self.paused {
+        // A recording may be played to a handOs that is awake.
+        if (self.session.is_some() || self.recorder.is_some()) && !self.paused {
             return TrackerRate::Active(t.fps);
         }
         if self.paused || (self.host.asleep() && !self.settings.clutch.wake.by_gesture()) {

@@ -108,6 +108,45 @@ fn daemon_records_valid_packets_and_releases_runtime_socket() {
 }
 
 #[test]
+fn a_recording_gets_every_picture() {
+    let home = Home::new();
+    // It says that it is as fast as it was asked to be.
+    let tracker = tracker(
+        &home,
+        r#"
+sock.settimeout(0.05)
+seq = 0
+while True:
+    try:
+        asked = json.loads(sock.recv(65537)[1:])
+        status = {"type": "status", "mode": asked["mode"], "fps": asked["fps"], "infer_ms": 0, "dropped": 0}
+        sock.send(b"\x02" + json.dumps(status).encode())
+    except TimeoutError:
+        pass
+    seq += 1
+    frame(seq)
+"#,
+    );
+    let _daemon = Daemon::start(&home, &tracker, &[]);
+    let asked = |fps: f64| {
+        until(&format!("asked for {fps} pictures a second"), 20, || {
+            let status: Value = serde_json::from_str(&home.run(&["status"]).out).ok()?;
+            (status["tracker"]["fps"].as_f64() == Some(fps)).then_some(())
+        });
+    };
+    asked(5.0);
+    let trace = home.path("hands.htrace");
+    let mut recording = home
+        .command(&["trace", "record", trace.to_str().unwrap(), "--seconds", "2"])
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    asked(30.0);
+    assert!(recording.wait().unwrap().success());
+    asked(5.0);
+}
+
+#[test]
 fn handos_ends_in_order_with_its_terminal_unless_nohup_is_in_between() {
     for nohup in [false, true] {
         let home = Home::new();

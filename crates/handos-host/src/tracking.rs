@@ -123,6 +123,11 @@ impl Tracking {
         self.conditioner.hands()
     }
 
+    /// Whether the next frames decide something about a hand in view.
+    pub fn undecided(&self) -> bool {
+        self.conditioner.undecided()
+    }
+
     pub fn plane(&self) -> Option<&Plane> {
         self.plane.as_ref()
     }

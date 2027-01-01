@@ -48,7 +48,7 @@ pub enum Rate {
     Full,
     /// Hands are there, but nothing is going on.
     Half,
-    /// Nobody is there.
+    /// Nobody is there, or handOs sleeps and nobody is about to wake it.
     Idle,
 }
 
@@ -283,20 +283,21 @@ impl Host {
     }
 
     fn rate(&mut self, now_us: u64) -> Rate {
-        let mut hands = self.world.hands.iter().flatten();
-        let started = *self.last_hand_us.get_or_insert(now_us);
-        if self.world.hands.iter().all(Option::is_none) {
-            return if now_us.saturating_sub(started) >= IDLE_AFTER_US {
-                Rate::Idle
-            } else {
-                Rate::Half
-            };
+        let mut hands = self.world.hands.iter().flatten().peekable();
+        let nobody = hands.peek().is_none();
+        if !nobody {
+            self.last_hand_us = Some(now_us);
         }
-        self.last_hand_us = Some(now_us);
+        let since = *self.last_hand_us.get_or_insert(now_us);
+        let quiet = self.modes.asleep() && self.engine.patient()
+            || nobody && now_us.saturating_sub(since) >= IDLE_AFTER_US;
+        if quiet && !self.tracking.undecided() {
+            return Rate::Idle;
+        }
         let pinching = self.engine.pinches().iter().flatten().any(|p| p.active);
         let busy =
             !self.modes.asleep() && (pinching || self.wants_frames || !self.scene.is_empty());
-        if busy || hands.any(fast) {
+        if !nobody && (busy || hands.any(fast)) {
             Rate::Full
         } else {
             Rate::Half

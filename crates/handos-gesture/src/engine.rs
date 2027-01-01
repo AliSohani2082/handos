@@ -481,6 +481,16 @@ impl Engine {
         binding.map(|b| &b.listen.trigger)
     }
 
+    /// Whether a glance at the hands now and then is enough for everything in modes that are live: it
+    /// all waits for something to be held, and nobody seems to begin.
+    pub fn patient(&self) -> bool {
+        let begins = |run: &Run| run.tree.value.engaged && !run.blocked && !run.active;
+        self.bindings
+            .iter()
+            .filter(|b| b.mode_level > 0 && !matches!(b.listen.scope, Scope::Grab { .. }))
+            .all(|b| b.listen.trigger.patient() && !b.runs.iter().any(begins))
+    }
+
     /// Whether anything that is live right now needs `resource`.
     pub fn listens_to(&self, resource: Resource) -> bool {
         self.bindings

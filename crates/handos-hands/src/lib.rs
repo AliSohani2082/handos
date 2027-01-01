@@ -161,6 +161,12 @@ impl Conditioner {
         &self.hands
     }
 
+    /// Whether the next frames decide something about a hand in view: whose it is, or if it really
+    /// jumped.
+    pub fn undecided(&self) -> bool {
+        self.identity.undecided() || self.slots.iter().flatten().any(|s| s.outlier.undecided())
+    }
+
     pub fn update(&mut self, frame: &HandFrame, now_us: u64) -> &Hands {
         let ids = self.identity.update(&frame.hands, now_us);
         for (index, output) in [&mut self.hands.left, &mut self.hands.right]

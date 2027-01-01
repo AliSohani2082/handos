@@ -395,6 +395,37 @@ fn near_uses_camera_depth_and_hysteresis_while_inside_reads_world_pixels() {
 }
 
 #[test]
+fn a_hold_is_patient_until_somebody_begins_it() {
+    let mut rig = Rig::new(STEPS[0]);
+    let asleep = LiveMode {
+        name: "sleep".into(),
+        pushed: false,
+    };
+    rig.engine.set_modes(&[asleep], 0, &mut Vec::new());
+    let mode = |name: &str| Scope::Mode(name.into());
+    rig.listen(1, pinch().with_hold(0.5), mode("sleep"), Owner::Host);
+    let patient = |rig: &mut Rig, closed| {
+        rig.close(closed);
+        rig.engine.patient()
+    };
+    assert!(patient(&mut rig, false));
+    let held: Vec<bool> = (0..12).map(|_| patient(&mut rig, true)).collect();
+    // Until it has fired, every picture counts.
+    let fired = held.iter().position(|patient| *patient).unwrap();
+    assert!(fired >= 7 && held[fired..].iter().all(|patient| *patient));
+    // What only somebody who is awake can do does not matter.
+    rig.listen(2, pinch(), mode("default"), Owner::Host);
+    let grab = Scope::Grab {
+        item: Id(9),
+        grace: 0.0,
+    };
+    rig.listen(3, pinch(), grab, Owner::Host);
+    assert!(patient(&mut rig, false));
+    rig.listen(4, pinch(), mode("sleep"), Owner::Host);
+    assert!(!patient(&mut rig, false));
+}
+
+#[test]
 #[ignore = "dev profile timing, run with --ignored --nocapture"]
 fn fifty_triggers_on_two_hands() {
     let mut r = Rig::new(33_333);

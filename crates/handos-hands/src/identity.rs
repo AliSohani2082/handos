@@ -92,6 +92,13 @@ impl Identity {
         }
         self.owners
     }
+
+    /// Whether the next frames decide which role a hand in view gets.
+    pub fn undecided(&self) -> bool {
+        self.tracks
+            .iter()
+            .any(|(id, track)| track.candidate.is_some() && !self.owners.contains(&Some(*id)))
+    }
 }
 
 fn bounds(points: &Landmarks) -> ([f32; 2], [f32; 2]) {
@@ -179,6 +186,24 @@ mod tests {
         assert!(left[0] > right[0], "the thumbs do not touch");
         assert_eq!(roles(touching), [Some(1), Some(2)]);
         assert_eq!(roles(pair(0.05, 0.2)), [None; 2]);
+    }
+
+    #[test]
+    fn a_hand_is_undecided_until_it_has_a_role() {
+        let mut identity = Identity::default();
+        let undecided = |identity: &mut Identity, hand: &Hand, now| {
+            identity.update(std::slice::from_ref(hand), now);
+            identity.undecided()
+        };
+        let sure = hand(1, 0.0);
+        let steps: Vec<bool> = (0..4)
+            .map(|now| undecided(&mut identity, &sure, now))
+            .collect();
+        assert_eq!(steps, [true, true, false, false]);
+        // Looking closer does not help with one that could be either.
+        let mut unsure = hand(2, 0.0);
+        unsure.handedness_score = 0.6;
+        assert!((4..9).all(|now| !undecided(&mut identity, &unsure, now)));
     }
 
     #[test]
