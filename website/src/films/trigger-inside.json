@@ -1,0 +1,28 @@
+{
+	"title": "A target for a fingertip",
+	"of": "579238c56660907b",
+	"recipe": "c63574f6aea71834",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Put the tip of your index finger into the circle"
+		},
+		{
+			"t": 2.4,
+			"who": "handos",
+			"text": "The message “Target reached” appears"
+		}
+	]
+}

@@ -76,5 +76,25 @@ cargo test --workspace
 cd trackers/mediapipe-py && uv run ruff check && uv run pytest
 ```
 
+A change that users notice also changes the user documentation in `website/`.
+`website/STYLE.md` says how its pages are written. The API reference there is
+made from `runtime/types/handos.d.luau`, so that one needs no second edit.
+
+```bash
+cd website
+npm ci
+npm run dev              # read it while you write
+npm run check-snippets   # loads the examples with ../target/debug/handos
+npm run films            # films the examples you changed; needs ffmpeg with libass
+npm run build            # also finds broken links
+```
+
+Beside every script in the pages a film shows what it does. The site does not build
+when a script and its film differ, so commit the new film with the script.
+
+Search works in the built site and not in `npm run dev`; `npx astro preview` shows it.
+Build with `SITE_URL=https://…` for a public address: it adds the sitemap and
+canonical links.
+
 Every change arrives by pull request. Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org/).

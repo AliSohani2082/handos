@@ -4,6 +4,8 @@ handOs lets you control a Linux desktop with your hands through a webcam, and le
 
 > **Status: milestones M1 to M4 are implemented.** M1 is the pointer, M2 the scripts, M3 the canvas (things that hang in the air and can be picked up), M4 flows, sound and providers (speech, language models). The measurements in `docs/m1-results.md` that need a person at the desk are still open. M5 (a native tracker, learned poses) has not begun.
 
+The user documentation, from the first run to writing scripts and packages, is in [`website/`](website/). To read it, run `npm ci` and `npm run dev` there.
+
 ## What it does
 
 Out of the box your hand is a mouse: it points, clicks, drags and scrolls ([gestures](#using-it)). Everything beyond that is a script, and the pointer itself is one too. `examples/` has three:
@@ -126,7 +128,7 @@ If the tracker fails to connect within 30 s or stops sending frames for 1 s, the
 
 ### Using it
 
-Wake handOs with an open palm held still toward the camera, fingers up, for half a second (either hand), or with `handos toggle`. A green dot appears at the top right of the target output.
+Wake handOs with an open palm held still toward the camera, fingers up, for half a second (either hand), or with `handos toggle`. A badge with a blue dot appears at the top right of the target output.
 
 | Gesture (right hand) | Action |
 |---|---|
@@ -137,7 +139,7 @@ Wake handOs with an open palm held still toward the camera, fingers up, for half
 | Thumb–middle pinch, then move up or down | Scroll |
 | Fist held 1 s, or 30 s without hands | Sleep |
 
-The palm has to face the camera. A hand that types, holds the mouse, lifts a cup or touches your face shows its back or its edge, and then the pointer stays where it is and a pinch does nothing. (In a script, `h.std.pointer.setup({ back = true })` makes the back count too.) If your hands crossed and handOs took one for the other, it puts that right after half a second.
+Face your palm toward the camera to move the pointer or start a click, drag or scroll. If you turn your hand away during a drag or scroll, it continues until you release. To use either side of your hand, call `h.std.pointer.setup({ back = true })` in your script. If the tracker swaps hands after they cross, handOs corrects the sides after half a second of consistent evidence.
 
 A pinch reads the fingers' speed as well as their distance: closing them quickly starts it early, and opening them wide lets go at once. A small gap has to show in two pictures, because the camera sees one now and then that is not there. The filters below hold the pointer still, but a pinch does not wait for them. Pinches are measured in the hand's own wrist-fixed frame (wrist at the origin, middle knuckle straight up), so turning the hand does not change them. The top corners show each visible hand in that frame (right hand top-right, left hand top-left), upright and still, with the thumb-to-index and thumb-to-middle lines turning green while a left or right click is on. Hand lines are white on a dark rim, so they read as dark on bright windows and light on dark ones.
 
@@ -311,7 +313,7 @@ bind = SUPER, H, exec, handos toggle
 | `handos bench --jitter TRACE [--windows REPS.json] [--output WxH]` | Offline: replay a trace and report pointer jitter (px RMS) over the `hold` windows. |
 | `handos trace record FILE [--seconds S]` | Ask the running daemon to record its tracker packets until Ctrl+C or `S` seconds. |
 | `handos trace replay FILE [--speed X] [--headless] [--awake]` | Play a trace through your script on its own clock. `--speed 0` plays as fast as possible. Without `--headless`, the overlay appears and **the system pointer moves**. `--awake` starts awake. |
-| `handos trace render FILE --out VIDEO [--script S] [--size WxH] [--background B] [--captions]` | Turn a trace, or a choreography from `scenarios/`, into a video with sound. `B` is a colour, a picture or a video. Touches nothing on the desktop. `--events LIST` also writes down every click, key, note and log line, `--camera FILM` puts the film the hands come from behind them, and `--scene FILE` takes the script and the answers from a choreography. |
+| `handos trace render FILE --out VIDEO [--script S] [--size WxH] [--desktop H] [--background B] [--awake] [--captions]` | Turn a trace, or a choreography from `scenarios/`, into a video with sound. `B` is a colour, a picture or a video, and `H` the height of the desktop in logical pixels: a lower one makes everything larger. Touches nothing on the desktop. `--events LIST` also writes down every click, key, note and log line, `--camera FILM` puts the film the hands come from behind them, and `--scene FILE` takes the script and the answers from a choreography. |
 | `handos init`, `check`, `apply [--watch]`, `preview`, `rollback` | Work on your script ([Scripts](#scripts)). |
 | `handos api [--types \| --std MODULE]` | The scripting reference, the Luau type definitions, or the source of a standard-library module. |
 | `handos eval CODE`, `mode [NAME]` | Run a line of Luau in the daemon; print or set the mode. |
@@ -451,6 +453,7 @@ providers/                   speech and language models as separate programs (uv
 trackers/mediapipe-py/       the Python MediaPipe tracker (uv project)
 traces/                      recorded traces used by the tests
 packaging/systemd/           the user service
+website/                     the user documentation (Astro and Starlight)
 tools/recorder/              films your hands while you follow a figure
 tools/testbench/             plays the films to handOs on XFCE and Wayland and reports what happened
 tools/                       click-test.html (the 95/100 exit test) and one-off scripts

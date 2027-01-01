@@ -1,0 +1,16 @@
+---
+// One part of the type definitions: `<Api part="h.canvas" />` or `<Api part="The canvas" />`.
+import { Code } from '@astrojs/starlight/components';
+import page from '../content/docs/reference/api.mdx?raw';
+import { part, parts } from '../lib/api';
+
+interface Props {
+	part: string;
+}
+
+// The page has to show all of it, so that a new function cannot be forgotten.
+const missing = [...parts.keys()].filter((name) => !page.includes(`part="${name}"`));
+if (missing.length) throw new Error(`reference/api.mdx does not show ${missing.join(', ')}`);
+---
+
+<Code code={part(Astro.props.part)} lang="luau" />

@@ -1,0 +1,24 @@
+{
+	"title": "A marker that grows at every pinch",
+	"about": "The dot starts small, grows and gives off sparks.",
+	"film": {"poster": 3.45, "shows": [{"t": 1.7, "say": "The dot grows, and green sparks fly"}, {"t": 3.2, "say": "It shrinks and grows again"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.2, "say": "Pinch"},
+		{"t": 3.0, "say": "Pinch again"}
+	],
+	"right": [
+		{"t": 0, "at": [0.6, 0.65], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.2, "pose": "ready"},
+		{"t": 1.6},
+		{"t": 1.7, "pose": "pinch"},
+		{"t": 1.8},
+		{"t": 1.9, "pose": "ready"},
+		{"t": 3.1},
+		{"t": 3.2, "pose": "pinch"},
+		{"t": 3.3},
+		{"t": 3.4, "pose": "ready"},
+		{"t": 4.8}
+	]
+}

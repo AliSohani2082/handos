@@ -1,0 +1,13 @@
+{
+	"title": "A web request",
+	"about": "The answer of the web server is prepared for the film.",
+	"film": {"awake": true, "expect": ["Logs: HTTP status 200"]},
+	"steps": [
+		{"t": 0, "say": "Nothing: the script runs as soon as it is loaded"}
+	],
+	"right": [
+		{"t": 0, "gone": true},
+		{"t": 3}
+	],
+	"answers": {"GET https://example.com/": [{"status": 200, "body": "<h1>Example Domain</h1>"}]}
+}

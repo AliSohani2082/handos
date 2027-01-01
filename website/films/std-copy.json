@@ -1,0 +1,27 @@
+{
+	"title": "The copied pointer at work",
+	"about": "The pointer comes from modules/my_pointer.luau.",
+	"film": {"poster": 3.9, "script": "std-copy.luau", "std": {"modules/my_pointer.luau": "pointer"}, "expect": ["Wakes up", "Clicks the left button", "Drags with the left button"]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Point and pinch: a click"},
+		{"t": 2.6, "say": "Pinch, hold and move: drag"}
+	],
+	"right": [
+		{"t": 0, "at": [0.55, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.5, "tip": [0.35, 0.35], "pose": "ready"},
+		{"t": 1.8},
+		{"t": 1.9, "tip": [0.35, 0.35], "pose": "pinch"},
+		{"t": 2.0},
+		{"t": 2.1, "tip": [0.35, 0.35], "pose": "ready"},
+		{"t": 2.8, "tip": [0.3, 0.5]},
+		{"t": 3.0},
+		{"t": 3.1, "tip": [0.3, 0.5], "pose": "pinch"},
+		{"t": 3.4},
+		{"t": 4.1, "tip": [0.6, 0.5]},
+		{"t": 4.3},
+		{"t": 4.4, "tip": [0.6, 0.5], "pose": "ready"},
+		{"t": 5.2}
+	]
+}

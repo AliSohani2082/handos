@@ -130,6 +130,8 @@ enum Part {
         pressed: bool,
     },
     Click(P2),
+    /// Makes the keyboard known, so that a shortcut can follow at once.
+    Ready,
     /// Has the desktop remember what is on the clipboard.
     Keep,
     Copy(Clip),
@@ -226,8 +228,8 @@ impl Actions {
             | DesktopAction::Type(_)
             | DesktopAction::InsertText { .. }
             | DesktopAction::InsertImage { .. } => true,
-            // A paste has the clipboard until it is over.
-            DesktopAction::ClipboardGet | DesktopAction::ClipboardSet(_) => self.pasting(),
+            // A paste has the clipboard until it is over, and whoever came before goes first.
+            DesktopAction::ClipboardGet | DesktopAction::ClipboardSet(_) => self.in_use(),
             _ => false,
         };
         if queued && self.typing.len() >= QUEUE {
@@ -378,9 +380,11 @@ impl Actions {
         self.tokens
     }
 
-    fn pasting(&self) -> bool {
-        let restores = |part: &Part| matches!(part, Part::Restore);
-        self.typing.iter().any(|t| t.parts.iter().any(restores))
+    /// Something that waits to be typed needs the clipboard.
+    fn in_use(&self) -> bool {
+        let needs =
+            |part: &Part| matches!(part, Part::Copy(_) | Part::ReadClipboard | Part::Restore);
+        self.typing.iter().any(|t| t.parts.iter().any(needs))
     }
 
     fn read_clipboard(&mut self, owner: Owner, reply: Option<Id>, at: &mut At) {
@@ -637,6 +641,7 @@ impl Actions {
                 self.button(by, Button::Left, true, at.desktop);
                 self.button(by, Button::Left, false, at.desktop);
             }
+            Some(Part::Ready) => self.steps = self.keyboard.ready().into(),
             Some(Part::Keep) => {
                 let token = self.token();
                 if at.desktop.clipboard_keep(token).is_ok() {
@@ -774,6 +779,7 @@ fn click(place: Option<P2>) -> Vec<Part> {
 
 fn paste(clip: Clip, place: Option<P2>) -> Vec<Part> {
     vec![
+        Part::Ready,
         Part::Keep,
         Part::Copy(clip),
         Part::Pause(CLIPBOARD),
@@ -812,7 +818,8 @@ fn middle(world: &Snapshot) -> P2 {
 fn windows(at: &mut At) -> Result<Vec<Window>, ApiError> {
     let mut windows = at.desktop.windows().map_err(|error| refused(&error))?;
     if let Some(plane) = at.plane {
-        for window in &mut windows {
+        // All zeros: the desktop does not tell where it is.
+        for window in windows.iter_mut().filter(|w| w.rect != [0.0; 4]) {
             window.rect = plane.from_layout(window.rect);
         }
     }
@@ -1277,6 +1284,7 @@ mod tests {
             method: InsertMethod::Paste,
         };
         b.act(ME, paste);
+        b.play(b.now_us + 40_000);
         b.desktop.system.replies.clear();
         b.go_on(900_000);
         assert!(b.keys().is_empty());
@@ -1295,7 +1303,7 @@ mod tests {
             method: InsertMethod::Paste,
         };
         b.act(FLOW, paste());
-        b.go_on(10_000);
+        b.go_on(40_000);
         assert_eq!((b.clipboard(), b.keys().len()), ("x", 0));
         b.with(|actions, at| actions.forget(FLOW.owner, at));
         b.go_on(1_000_000);
@@ -1332,6 +1340,75 @@ mod tests {
             _ => None,
         });
         assert_eq!(read, Some(Clip::Text("mine".into())));
+    }
+
+    #[test]
+    fn what_was_copied_last_stays_even_if_an_earlier_copy_had_to_wait() {
+        let mut b = Bench::new();
+        let copy = |text: &str| DesktopAction::ClipboardSet(Clip::Text(text.into()));
+        b.paste(ME, "x");
+        b.act(ME, DesktopAction::Type("typed for a while".repeat(9)));
+        b.act(ME, copy("older"));
+        b.fetch();
+        b.go_on(400_000);
+        assert_eq!(b.out.len(), 1, "the paste is over, the text is not");
+        b.act(ME, copy("newer"));
+        b.go_on(3_000_000);
+        assert_eq!((b.clipboard(), b.out.len()), ("newer", 4));
+    }
+
+    #[test]
+    fn a_paste_borrows_the_clipboard_only_when_the_keyboard_is_ready() {
+        let mut b = Bench::new();
+        b.desktop.system.clipboard = Some(Clip::Text("mine".into()));
+        b.desktop.input.keymap_takes = Duration::from_millis(500);
+        let paste = DesktopAction::InsertText {
+            text: "x".into(),
+            at: None,
+            method: InsertMethod::Paste,
+        };
+        b.act(FLOW, paste);
+        b.go_on(400_000);
+        assert_eq!(b.clipboard(), "mine");
+        b.with(|actions, at| actions.forget(FLOW.owner, at));
+        b.go_on(2_000_000);
+        assert_eq!((b.clipboard(), b.keys().len()), ("mine", 0));
+
+        // An application has its whole second from the shortcut on.
+        b.paste(ME, "y");
+        b.go_on(900_000);
+        b.fetch();
+        b.go_on(300_000);
+        assert_eq!((b.clipboard(), b.actions.deadline()), ("mine", None));
+    }
+
+    #[test]
+    fn a_window_whose_place_the_desktop_does_not_tell_has_none() {
+        let mut b = Bench::new();
+        let mut outputs = b.desktop.overlay.outputs.clone();
+        outputs.push(OutputInfo {
+            id: OutputId(2),
+            name: "DP-1".into(),
+            logical_rect: Rect {
+                x: 1000,
+                ..outputs[0].logical_rect
+            },
+            ..outputs[0].clone()
+        });
+        // The two stand the other way round on the desk.
+        let mut desk = Arrangement::from_logical(&outputs);
+        desk.screens[0].x = 1000.0;
+        desk.screens[1].x = 0.0;
+        b.plane = Plane::new(&desk, &outputs).unwrap();
+        let window = |rect| Window {
+            rect,
+            ..Window::default()
+        };
+        b.desktop.system.windows = vec![window([10.0, 20.0, 300.0, 200.0]), window([0.0; 4])];
+        b.with(|_, at| {
+            let rects: Vec<_> = windows(at).unwrap().iter().map(|w| w.rect).collect();
+            assert_eq!(rects, [[1010.0, 20.0, 300.0, 200.0], [0.0; 4]]);
+        });
     }
 
     #[test]

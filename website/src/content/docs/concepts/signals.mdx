@@ -1,0 +1,41 @@
+---
+title: Signals
+description: Values that change with your hands, and keep things moving without calling your script.
+---
+
+import Diagram from '../../../components/Diagram.astro';
+
+A signal is a value that is always up to date: the place of a fingertip, the strength of a pinch, whether
+a hand is in view. The points and numbers of a hand are signals.
+
+## Hand the signal over, not the value
+
+<Diagram name="signal">
+	Your script connects the two once. After that the host moves the label by itself.
+</Diagram>
+
+Give a label the fingertip itself, and it stays on your finger. You do not need a timer or a loop, and the
+label keeps moving while your script is busy with something else.
+
+| You write | The label |
+| --- | --- |
+| `at = tip` | follows the fingertip |
+| `at = tip:get()` | stays where the fingertip was at that moment |
+
+## Compute with signals
+
+A signal can be made from others. `h.signal.mid(a, b)` lies between two points, wherever they go.
+`strength:remap(0, 1, 8, 40)` turns the strength of a pinch into a size from 8 to 40 pixels. `:smooth()`
+takes the jitter out. The result is a signal again.
+
+## When you do need the value
+
+- `:get()` tells you the value now. It is `nil` while there is none, for example without a hand in view.
+- `:watch(hz, fn)` calls you when it changes, at most `hz` times a second.
+
+There are three kinds: points, numbers and Booleans.
+
+## Used in
+
+- [Hands and signals](/scripting/hands-and-signals/) lists the signals and what you can compute.
+- [Drawing on the canvas](/scripting/canvas/) says which properties take a signal.

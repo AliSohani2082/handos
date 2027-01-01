@@ -1,0 +1,43 @@
+{
+	"title": "A token for the tray",
+	"of": "856c8cbe1a1a185a",
+	"recipe": "52552062273bc3f7",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Pinch the blue token"
+		},
+		{
+			"t": 2.4,
+			"who": "you",
+			"text": "Carry it to the tray"
+		},
+		{
+			"t": 3.2,
+			"who": "handos",
+			"text": "The tray turns green"
+		},
+		{
+			"t": 4,
+			"who": "you",
+			"text": "Let go"
+		},
+		{
+			"t": 4.1,
+			"who": "handos",
+			"text": "The token fades away"
+		}
+	]
+}

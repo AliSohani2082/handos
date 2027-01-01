@@ -37,6 +37,8 @@ const TIMEOUT: Duration = Duration::from_secs(1);
 /// For all formats together: a paste waits for them.
 const KEEP: Duration = Duration::from_millis(700);
 const POLL: Duration = Duration::from_millis(5);
+/// A program that offers more than this many formats is not worth listening to.
+const MOST: usize = 256;
 
 enum Request {
     Get(u64),
@@ -396,6 +398,7 @@ impl Selection {
                 .map_err(error)?;
         }
         self.offered = offer;
+        self.seen.replaced.store(false, Ordering::Relaxed);
         Ok(())
     }
 
@@ -809,7 +812,7 @@ impl Selection {
 
 /// The targets a paste remembers, out of the content of the property that lists them.
 fn worth_keeping(conn: &RustConnection, list: &[u8]) -> Result<VecDeque<Atom>, PlatformError> {
-    let targets = list.as_chunks::<4>().0.iter();
+    let targets = list.as_chunks::<4>().0.iter().take(MOST);
     let targets: Vec<Atom> = targets.map(|&a| Atom::from_ne_bytes(a)).collect();
     let names = targets.iter().map(|&atom| conn.get_atom_name(atom));
     let names: Result<Vec<_>, _> = names.collect();

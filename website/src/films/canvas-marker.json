@@ -1,0 +1,48 @@
+{
+	"title": "A marker that grows at every pinch",
+	"of": "db155f86208f3184",
+	"recipe": "ea94ceb2470e1186",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1.2,
+			"who": "you",
+			"text": "Pinch"
+		},
+		{
+			"t": 1.7,
+			"who": "handos",
+			"text": "The dot grows, and green sparks fly"
+		},
+		{
+			"t": 1.89,
+			"who": "handos",
+			"text": "Clicks the left button"
+		},
+		{
+			"t": 3,
+			"who": "you",
+			"text": "Pinch again"
+		},
+		{
+			"t": 3.2,
+			"who": "handos",
+			"text": "It shrinks and grows again"
+		},
+		{
+			"t": 3.39,
+			"who": "handos",
+			"text": "Clicks the left button"
+		}
+	]
+}

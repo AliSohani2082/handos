@@ -1,0 +1,40 @@
+---
+title: Modes, awake and asleep
+description: Why the same gesture can mean different things, and what handOs does while it sleeps.
+---
+
+import Diagram from '../../../components/Diagram.astro';
+
+Your hands have only so many shapes. Modes let you use one gesture for several things. A binding belongs to
+a mode and works only while that mode is live.
+
+## A stack of modes
+
+<Diagram name="modes">
+	The base mode is `default` unless you change it. Another mode can be pushed on top of it for a while.
+</Diagram>
+
+- **Set** a mode to replace the base. The bindings of the old one are off. A mode for reading, in which
+  your hand turns pages and does not move the pointer, is made this way.
+- **Push** a mode to add to what is there. The pointer keeps working, and the pushed mode wins where both
+  want the same hand. An *exclusive* mode switches off everything below it.
+
+A binding without a mode belongs to `default`. One with `mode = "any"` works in all of them while handOs is
+awake.
+
+## Awake and asleep
+
+You also move your hands when you drink coffee. That is why handOs starts asleep. Your
+scripts' items are then hidden, and no script can use the mouse and the keyboard. Only the bindings of the
+mode `sleep` are live.
+
+The gestures that wake it and put it to sleep, an open palm and a fist, come from the standard library. A
+script that does not call `h.std.setup()` has neither, and you need `handos wake`. Waking returns to the mode
+that was there before.
+
+*Pausing* with `handos pause` goes further: it switches the camera off.
+
+## Used in
+
+- [Handlers and modes](/scripting/handlers-and-modes/) defines a mode for reading.
+- [Standard library](/scripting/standard-library/) has the options for waking and sleeping.

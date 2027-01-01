@@ -1,0 +1,42 @@
+{
+	"title": "The standard library, for the left hand",
+	"about": "The left hand points, clicks and draws.",
+	"film": {"poster": 7.8, "expect": ["Wakes up", "Clicks the left button", "Drags with the left button", "Enters the mode “draw”", "Enters the mode “default”"], "shows": [{"t": 6.75, "say": "A line follows the pinch"}]},
+	"steps": [
+		{"t": 0, "say": "Show your left palm"},
+		{"t": 1.0, "say": "Point with your left hand and pinch: a click"},
+		{"t": 2.6, "say": "Pinch, hold and move: drag"},
+		{"t": 4.8, "say": "Hold a peace sign, then pinch and draw"},
+		{"t": 8.2, "say": "Hold a peace sign to stop drawing"}
+	],
+	"left": [
+		{"t": 0, "at": [0.4, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.5, "tip": [0.35, 0.35], "pose": "ready"},
+		{"t": 1.8},
+		{"t": 1.9, "tip": [0.35, 0.35], "pose": "pinch"},
+		{"t": 2.0},
+		{"t": 2.1, "tip": [0.35, 0.35], "pose": "ready"},
+		{"t": 2.8, "tip": [0.3, 0.5]},
+		{"t": 3.0},
+		{"t": 3.1, "tip": [0.3, 0.5], "pose": "pinch"},
+		{"t": 3.4},
+		{"t": 4.1, "tip": [0.6, 0.5]},
+		{"t": 4.3},
+		{"t": 4.4, "tip": [0.6, 0.5], "pose": "ready"},
+		{"t": 5.0, "at": [0.5, 0.6], "pose": "peace"},
+		{"t": 5.8},
+		{"t": 6.3, "tip": [0.35, 0.4], "pose": "ready"},
+		{"t": 6.6},
+		{"t": 6.7, "tip": [0.35, 0.4], "pose": "pinch"},
+		{"t": 7.0, "tip": [0.42, 0.3]},
+		{"t": 7.3, "tip": [0.5, 0.45]},
+		{"t": 7.6, "tip": [0.58, 0.3]},
+		{"t": 7.9, "tip": [0.65, 0.4]},
+		{"t": 8.0, "tip": [0.65, 0.4], "pose": "ready"},
+		{"t": 8.5, "at": [0.55, 0.65], "pose": "peace"},
+		{"t": 9.4},
+		{"t": 9.7, "pose": "open"},
+		{"t": 10}
+	]
+}

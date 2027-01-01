@@ -1,0 +1,230 @@
+/* The blue is the one handOs draws its strings and rings with. */
+:root {
+	--sl-color-accent-low: #0b2a3b;
+	--sl-color-accent: #1583bd;
+	--sl-color-accent-high: #a9e0ff;
+}
+
+:root[data-theme='light'] {
+	--sl-color-accent-low: #d5effd;
+	--sl-color-accent: #0a6a9c;
+	--sl-color-accent-high: #073a56;
+}
+
+/* Tables of options: the first column is names, which should not break. */
+.sl-markdown-content td:first-child > code:only-child {
+	white-space: nowrap;
+}
+
+/* A key of the keyboard. */
+.sl-markdown-content kbd {
+	padding: 0.1rem 0.4rem;
+	border: 1px solid var(--sl-color-gray-5);
+	border-bottom-width: 2px;
+	border-radius: 0.3rem;
+	font-size: var(--sl-text-sm);
+}
+
+.film {
+	display: block;
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 0.5rem;
+	background: #0d1117;
+}
+
+/* A script and its film (src/markdown/example.mjs). They stand side by side where both have room. */
+.example {
+	container-type: inline-size;
+	margin-block: 1.5rem;
+}
+
+.example-code > * + * {
+	margin-top: 1rem;
+}
+
+.example-film {
+	margin: 1rem 0 0;
+}
+
+.film-sound {
+	margin: 0.5rem 0 0;
+	font-size: var(--sl-text-xs);
+	color: var(--sl-color-gray-3);
+}
+
+.film-events {
+	margin: 0.5rem 0 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--sl-text-sm);
+	line-height: 1.4;
+}
+
+.film-events li {
+	display: grid;
+	grid-template-columns: 3.75rem 1fr;
+	padding: 0.2rem 0.5rem;
+	border-inline-start: 3px solid var(--sl-color-gray-5);
+	color: var(--sl-color-gray-2);
+}
+
+.film-events .film-who {
+	font-size: var(--sl-text-xs);
+	line-height: 1.6;
+	color: var(--sl-color-gray-3);
+}
+
+.film-events .film-handos .film-who {
+	color: var(--sl-color-text-accent);
+}
+
+.film-events li[data-now] {
+	border-inline-start-color: var(--sl-color-accent);
+	background: var(--sl-color-gray-6);
+	color: var(--sl-color-white);
+}
+
+@container (min-width: 46rem) {
+	.example-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+		gap: 1.25rem;
+		align-items: start;
+	}
+	.example-film {
+		position: sticky;
+		top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height) + 1rem);
+		margin: 0;
+	}
+}
+
+@media (min-width: 72rem) {
+	/* Pages with films are wider; the text stays as wide as elsewhere. */
+	html:has(.example) {
+		--sl-content-width: 72rem;
+	}
+	html:has(.example) .sl-markdown-content > :not(.example, .expressive-code, table) {
+		max-width: 48rem;
+	}
+}
+
+/* Until there is room for three columns, the page's table of contents goes to the top, as it does
+   on small screens. */
+@media (min-width: 72rem) and (max-width: 99.99rem) {
+	html:has(.example)[data-has-toc] {
+		--sl-mobile-toc-height: 3rem;
+		scroll-padding-top: calc(1.5rem + var(--sl-nav-height) + var(--sl-mobile-toc-height));
+	}
+	html:has(.example) .lg\:sl-flex:has(> .right-sidebar-container) {
+		display: block;
+	}
+	html:has(.example) .right-sidebar-container,
+	html:has(.example)[data-has-sidebar][data-has-toc] .main-pane {
+		width: 100%;
+	}
+	html:has(.example) .right-sidebar {
+		position: static;
+		border: 0;
+		padding: 0;
+		height: auto;
+	}
+	html:has(.example) .right-sidebar .lg\:sl-hidden {
+		display: block;
+	}
+	html:has(.example) .right-sidebar-panel {
+		display: none;
+	}
+	html:has(.example)[data-has-toc] .main-pane {
+		padding-top: var(--sl-mobile-toc-height);
+	}
+}
+
+/* Diagrams (src/components/Diagram.astro), in the colours of the theme. */
+.diagram {
+	margin: 1.5rem 0;
+	max-width: 34rem;
+	padding: 1rem;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 0.5rem;
+}
+
+.diagram svg {
+	display: block;
+	width: 100%;
+	max-width: 30rem;
+	height: auto;
+	margin-inline: auto;
+	color: var(--sl-color-gray-2);
+	font-size: 13px;
+}
+
+.diagram text {
+	fill: currentColor;
+}
+
+.diagram .title {
+	fill: var(--sl-color-white);
+	font-weight: 600;
+}
+
+.diagram .mono text,
+.diagram .free.mono {
+	font-family: var(--__sl-font-mono);
+	font-size: 12px;
+}
+
+.diagram rect {
+	fill: var(--sl-color-gray-6);
+	stroke: var(--sl-color-gray-4);
+}
+
+.diagram .script rect {
+	fill: var(--sl-color-accent-low);
+	stroke: var(--sl-color-accent);
+}
+
+.diagram .outside rect {
+	fill: none;
+	stroke-dasharray: 4 3;
+}
+
+.diagram .group rect {
+	fill: none;
+}
+
+.diagram .script text {
+	fill: var(--sl-color-white);
+}
+
+.diagram .arrow polyline {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+}
+
+.diagram .arrow .dashed {
+	stroke-dasharray: 4 3;
+}
+
+.diagram marker path {
+	fill: var(--sl-color-gray-2);
+}
+
+.diagram .bone {
+	fill: none;
+	stroke: var(--sl-color-accent);
+	stroke-width: 2.5;
+	stroke-linejoin: round;
+}
+
+.diagram .joint {
+	fill: var(--sl-color-accent-high);
+}
+
+.diagram figcaption {
+	margin-top: 0.75rem;
+	font-size: var(--sl-text-sm);
+	color: var(--sl-color-gray-2);
+}

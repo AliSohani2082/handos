@@ -1,0 +1,18 @@
+{
+	"title": "A gesture of your own",
+	"about": "The script looks at how far the hand leans.",
+	"film": {"poster": 3, "expect": ["Wakes up"], "shows": [{"t": 2.35, "say": "The message “Right hand tilted” appears"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.2, "say": "Lean your hand to the right and hold it"}
+	],
+	"right": [
+		{"t": 0, "at": [0.45, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.3},
+		{"t": 1.9, "roll": 60},
+		{"t": 3.2},
+		{"t": 3.8, "roll": 0},
+		{"t": 4.6}
+	]
+}

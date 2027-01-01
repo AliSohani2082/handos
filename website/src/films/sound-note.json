@@ -1,0 +1,28 @@
+{
+	"title": "A bell",
+	"of": "7508a15c6f99b5db",
+	"recipe": "23449add2634a524",
+	"sound": true,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Hold a thumbs-up"
+		},
+		{
+			"t": 1.66,
+			"who": "handos",
+			"text": "Plays E♭5"
+		}
+	]
+}

@@ -1,5 +1,5 @@
 //! Services without devices, network or clock: sounds are written down, the microphone hears a
-//! made-up voice, and providers give prepared answers.
+//! made-up voice, and providers and web addresses give prepared answers.
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -37,6 +37,45 @@ struct State {
     store: HashMap<(String, String), Value>,
 }
 
+impl State {
+    /// The next prepared answer of this name.
+    fn answer(&mut self, name: &str) -> Option<Value> {
+        let answers = self.answers.get_mut(name)?;
+        if answers.len() > 1 {
+            Some(answers.remove(0))
+        } else {
+            answers.first().cloned()
+        }
+    }
+}
+
+/// How loud the made-up voice is, 0 to 1: something like syllables.
+fn loudness(seconds: f32) -> f32 {
+    0.45 + 0.3 * (seconds * 19.0).sin() * (seconds * 5.3).cos()
+}
+
+/// A sample of the made-up voice: somebody who hums.
+fn voice(seconds: f32) -> f32 {
+    let turn = seconds * 140.0 * std::f32::consts::TAU;
+    let hum: f32 = [(1.0, 0.5), (2.0, 0.3), (3.0, 0.15), (5.0, 0.05)]
+        .map(|(overtone, share)| share * (turn * overtone).sin())
+        .iter()
+        .sum();
+    hum * loudness(seconds)
+}
+
+/// A prepared web page.
+fn page(answer: &Value) -> Reply {
+    let headers = answer["headers"].as_object().into_iter().flatten();
+    Reply::Http {
+        status: answer["status"].as_u64().unwrap_or(200) as u16,
+        headers: headers
+            .map(|(name, value)| (name.clone(), value.as_str().unwrap_or_default().to_owned()))
+            .collect(),
+        body: answer["body"].as_str().unwrap_or_default().into(),
+    }
+}
+
 /// What reached the speaker.
 #[derive(Clone, Debug)]
 pub enum Heard {
@@ -58,7 +97,9 @@ struct Recording {
 }
 
 impl StandIn {
-    /// `answers` are the providers', by `provider.method`; the last one of each stays.
+    /// `answers` are the providers', by `provider.method`, and those of the web, by a method and an
+    /// address such as `GET https://example.com/`: `{"status": 200, "body": "…"}`. The last one of
+    /// each stays.
     pub fn new(answers: BTreeMap<String, Vec<Value>>, images: Option<Arc<dyn Services>>) -> Self {
         Self {
             state: Mutex::new(State {
@@ -100,9 +141,7 @@ impl StandIn {
         state.now_us = now_us;
         for recording in state.recordings.values() {
             let seconds = now_us.saturating_sub(recording.since_us) as f32 * 1e-6;
-            // Something like syllables.
-            let level = 0.45 + 0.3 * (seconds * 19.0).sin() * (seconds * 5.3).cos();
-            recording.meter.level.set(level);
+            recording.meter.level.set(loudness(seconds));
             recording.meter.elapsed.set(seconds);
         }
         let due = |waiting: &mut Waiting| waiting.due_us <= now_us;
@@ -124,18 +163,25 @@ impl Services for StandIn {
         let result = match &job {
             Job::Provider(call) => {
                 let name = format!("{}.{}", call.provider, call.method);
-                match state.answers.get_mut(&name) {
-                    Some(answers) if answers.len() > 1 => Ok(Reply::Json(answers.remove(0))),
-                    Some(answers) if answers.len() == 1 => Ok(Reply::Json(answers[0].clone())),
-                    _ => Err(ApiError::new(
+                state.answer(&name).map(Reply::Json).ok_or_else(|| {
+                    ApiError::new(
                         Code::ProviderError,
                         format!("nobody prepared an answer for {name}"),
-                    )),
-                }
+                    )
+                })
             }
-            Job::Http(_) | Job::Exec { .. } => Err(ApiError::new(
+            Job::Http(request) => {
+                let name = format!("{} {}", request.method, request.url);
+                state.answer(&name).as_ref().map(page).ok_or_else(|| {
+                    ApiError::new(
+                        Code::Unsupported,
+                        format!("there is no network here, and nobody prepared {name}"),
+                    )
+                })
+            }
+            Job::Exec { .. } => Err(ApiError::new(
                 Code::Unsupported,
-                "there is no network and there are no programs here",
+                "there are no programs here",
             )),
         };
         let due_us = state.now_us + THINKS_US;
@@ -183,7 +229,9 @@ impl Services for StandIn {
         let samples = (lasted.as_secs_f32() * recording.sample_rate as f32) as usize;
         Ok(Arc::new(AudioClip {
             sample_rate: recording.sample_rate,
-            samples: vec![0.0; samples],
+            samples: (0..samples)
+                .map(|i| voice(i as f32 / recording.sample_rate as f32))
+                .collect(),
         }))
     }
 
@@ -222,5 +270,61 @@ impl Services for StandIn {
 
     fn secret(&self, _name: &str) -> Result<Option<String>, ApiError> {
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use handos_model::service::HttpRequest;
+    use serde_json::json;
+
+    use super::*;
+
+    fn ask(services: &StandIn, url: &str) -> Result<Reply, ApiError> {
+        let request = HttpRequest {
+            url: url.into(),
+            method: "GET".into(),
+            headers: Vec::new(),
+            body: Vec::new(),
+            timeout: Duration::from_secs(1),
+        };
+        let (tell, told) = std::sync::mpsc::channel();
+        let done: Done = Box::new(move |result| tell.send(result).unwrap());
+        services.start(Id(1), Job::Http(request), done);
+        services.tick(services.deadline().unwrap());
+        told.try_recv().unwrap()
+    }
+
+    #[test]
+    fn a_web_address_answers_only_what_was_prepared() {
+        let answer = json!({ "status": 404, "headers": { "server": "none" }, "body": "gone" });
+        let answers = BTreeMap::from([("GET https://example.com/".to_owned(), vec![answer])]);
+        let services = StandIn::new(answers, None);
+        let Ok(Reply::Http {
+            status,
+            headers,
+            body,
+        }) = ask(&services, "https://example.com/")
+        else {
+            panic!("no page");
+        };
+        assert_eq!((status, &body[..]), (404, &b"gone"[..]));
+        assert_eq!(headers, [("server".to_owned(), "none".to_owned())]);
+        assert!(ask(&services, "https://example.org/").is_err());
+    }
+
+    #[test]
+    fn a_recording_is_as_long_as_it_took_and_can_be_heard() {
+        let services = StandIn::default();
+        let options = RecordOptions {
+            max: Duration::from_secs(3),
+            sample_rate: 16_000,
+        };
+        services.record(Id(1), options, Box::new(|_| ())).unwrap();
+        services.tick(500_000);
+        let clip = services.stop_recording(Id(1)).unwrap();
+        assert_eq!(clip.samples.len(), 8_000);
+        let peak = clip.samples.iter().fold(0.0_f32, |a, b| a.max(b.abs()));
+        assert!((0.2..=1.0).contains(&peak), "{peak}");
     }
 }

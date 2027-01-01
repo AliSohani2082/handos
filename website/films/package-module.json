@@ -1,0 +1,12 @@
+{
+	"title": "The same with a module",
+	"about": "The sentence comes from modules/label.luau.",
+	"film": {"awake": true, "package": "launch-count", "script": "package-module.luau", "expect": ["Logs: Package starts: 1"]},
+	"steps": [
+		{"t": 0, "say": "Nothing: the script runs as soon as it is loaded"}
+	],
+	"right": [
+		{"t": 0, "gone": true},
+		{"t": 3}
+	]
+}

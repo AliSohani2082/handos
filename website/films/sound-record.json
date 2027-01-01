@@ -1,0 +1,19 @@
+{
+	"title": "Record and listen",
+	"about": "The voice in the film is a hum: nobody stood in front of a microphone.",
+	"film": {"poster": 3, "expect": ["Wakes up", "Starts the flow “listen back”", "Plays the recording"], "shows": [{"t": 1.8, "say": "The bars show how loud it is"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Hold a thumbs-up"},
+		{"t": 2.2, "say": "Speak for three seconds"},
+		{"t": 4.8, "say": "Listen"}
+	],
+	"right": [
+		{"t": 0, "at": [0.55, 0.65], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.2, "pose": "thumb_up"},
+		{"t": 2.1},
+		{"t": 2.5, "pose": "open"},
+		{"t": 8}
+	]
+}

@@ -1,0 +1,12 @@
+{
+	"title": "A package that counts its starts",
+	"about": "It reads a number from its store and writes the next one.",
+	"film": {"awake": true, "package": "launch-count", "expect": ["Logs: Package starts: 1"]},
+	"steps": [
+		{"t": 0, "say": "Nothing: the script runs as soon as it is loaded"}
+	],
+	"right": [
+		{"t": 0, "gone": true},
+		{"t": 3}
+	]
+}

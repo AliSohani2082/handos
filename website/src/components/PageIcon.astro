@@ -1,0 +1,40 @@
+---
+// The icon of a page, from src/icons.ts.
+import { pageIcon } from '../icons';
+
+interface Props {
+	page: string;
+}
+
+const { icon, motion, around = [12, 12] } = pageIcon(Astro.props.page);
+const whole = typeof motion === 'string' ? motion : undefined;
+const parts = icon.map(([Tag, attributes], i) => {
+	const step = typeof motion === 'string' ? -1 : motion.findIndex(([parts]) => parts.includes(i));
+	return { Tag, attributes, step, move: step < 0 ? undefined : motion[step][1] };
+});
+---
+
+<svg
+	class="page-icon"
+	viewBox="0 0 24 24"
+	fill="none"
+	stroke="currentColor"
+	stroke-width="2"
+	stroke-linecap="round"
+	stroke-linejoin="round"
+	aria-hidden="true"
+	style={`--around: ${around[0]}px ${around[1]}px`}
+>
+	<g data-move={whole}>
+		{
+			parts.map(({ Tag, attributes, move, step }) => (
+				<Tag
+					{...attributes}
+					data-move={move}
+					pathLength={(whole ?? move) === 'draw' ? 1 : undefined}
+					style={step > 0 ? `--step: ${step}` : undefined}
+				/>
+			))
+		}
+	</g>
+</svg>

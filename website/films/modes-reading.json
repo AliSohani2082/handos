@@ -1,0 +1,25 @@
+{
+	"title": "A mode for reading",
+	"about": "In it a downward swipe turns the page.",
+	"film": {"expect": ["Wakes up", "Enters the mode “reading”", "Presses Page Down", "Enters the mode “default”"]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Hold a peace sign to start reading"},
+		{"t": 2.4, "say": "Swipe down"},
+		{"t": 4.4, "say": "Hold a peace sign to stop reading"}
+	],
+	"right": [
+		{"t": 0, "at": [0.55, 0.55], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.2, "pose": "peace"},
+		{"t": 2.1},
+		{"t": 2.5, "at": [0.55, 0.35], "pose": "open"},
+		{"t": 3.0},
+		{"t": 3.2, "at": [0.55, 0.78]},
+		{"t": 3.9},
+		{"t": 4.5, "at": [0.55, 0.55], "pose": "peace"},
+		{"t": 5.4},
+		{"t": 5.7, "pose": "open"},
+		{"t": 6.4}
+	]
+}

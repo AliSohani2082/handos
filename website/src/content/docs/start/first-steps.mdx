@@ -1,0 +1,44 @@
+---
+title: First steps
+description: Start handOs, try the default pointer gestures and calibrate your reach.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+Spend your first ten minutes moving the pointer, trying the default gestures and calibrating for your desk. These steps assume you use the starter configuration and script.
+
+<Steps>
+
+1. **Start the daemon.** In a terminal in your desktop session, run:
+
+   ```bash
+   handos daemon
+   ```
+
+   Leave this terminal open. The daemon starts the webcam tracker. If the model is missing, the tracker downloads it.
+
+2. **Wake handOs.** Hold an open palm towards the camera for half a second. Either hand works. A badge with a blue dot and the word "handOs" appears at the top right of the target screen. You can also run `handos toggle` in a second terminal.
+
+3. **Move and click.** Start with your right hand in view. The pointer follows a point between your thumb, index and middle fingertips. Move over an empty part of a window, pinch your thumb and index finger and release quickly. The click lands where the pointer was when you closed your fingers.
+
+4. **Drag, right-click and scroll.** Close your thumb and index finger again and move your hand far enough to start a drag. Open your fingers to drop. For a right-click, pinch your thumb and middle finger and release. To scroll, keep that same pinch closed and move your hand up or down. Open your fingers to finish.
+
+5. **Put handOs to sleep.** Hold a fist for one second or take both hands out of view for 30 seconds. Wake it again with an open palm or `handos toggle`.
+
+6. **Calibrate your reach and pinch.** In the second terminal, run:
+
+   ```bash
+   handos calibrate
+   ```
+
+   If asked, choose the screen to calibrate. Follow the prompts on that screen. Hold your hand at your comfortable centre, left, right, top and bottom positions, then hold your thumb and index finger open and closed as prompted. The ring fills as you hold still. When you finish, try reaching all four screen edges and clicking again. Press Ctrl+C in the calibration terminal if you need to cancel.
+
+7. **Stop the daemon.** Go back to its terminal and press Ctrl+C. This closes the tracker and releases held buttons.
+
+</Steps>
+
+## Next
+
+- [Gestures](/use/gestures/)
+- [Calibration](/use/calibrate/)
+- [Run as a service](/start/service/)

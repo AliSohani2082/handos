@@ -1,0 +1,28 @@
+{
+	"title": "A swipe down",
+	"of": "11a82ad994e8f3d1",
+	"recipe": "e4fda87ed0faae1e",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1.2,
+			"who": "you",
+			"text": "Swipe down"
+		},
+		{
+			"t": 1.6,
+			"who": "handos",
+			"text": "The message “Downward swipe” appears"
+		}
+	]
+}

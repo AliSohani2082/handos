@@ -46,6 +46,15 @@ jobs:
       - name: cargo test
         run: cargo test --workspace
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      # Every whole script and settings file shown in the user documentation
+      # has to load with the handOs of the same commit.
+      - name: examples in the documentation
+        run: node website/scripts/check-snippets.mjs
+
   python-tracker:
     runs-on: ubuntu-latest
     defaults:
@@ -93,3 +102,28 @@ jobs:
 
       - name: tests of the test bench
         run: python3 -m unittest discover tools/testbench
+
+  # The user documentation. The build fails on a broken internal link, and on
+  # a part of the scripting API that its reference page does not show.
+  website:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+
+      - name: npm run films -- --check
+        run: npm run films -- --check
+
+      - name: npm run build
+        run: npm run build

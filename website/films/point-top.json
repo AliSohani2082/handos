@@ -1,0 +1,12 @@
+{
+	"title": "Text at a place on the screen",
+	"about": "It hangs in the middle, a tenth of the way down.",
+	"film": {"awake": true, "shows": [{"t": 0, "say": "“Top centre” hangs near the top of the screen"}], "poster": 1},
+	"steps": [
+		{"t": 0, "say": "Nothing: the script runs as soon as it is loaded"}
+	],
+	"right": [
+		{"t": 0, "gone": true},
+		{"t": 3}
+	]
+}

@@ -1,0 +1,33 @@
+{
+	"title": "A note at a peace sign",
+	"of": "b54e024e7aacd705",
+	"recipe": "34e8d6e89a49d16c",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Make a peace sign and hold it"
+		},
+		{
+			"t": 1.65,
+			"who": "handos",
+			"text": "A note says “hello”"
+		},
+		{
+			"t": 2.6,
+			"who": "you",
+			"text": "Pinch the note and carry it"
+		}
+	]
+}

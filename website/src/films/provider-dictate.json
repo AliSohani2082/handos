@@ -1,0 +1,43 @@
+{
+	"title": "Speak, and read it in the log",
+	"of": "1dec92ae668026b7",
+	"recipe": "41eb9f1a7d003819",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Hold a thumbs-up"
+		},
+		{
+			"t": 1.66,
+			"who": "handos",
+			"text": "Starts the flow “test-transcription”"
+		},
+		{
+			"t": 2.2,
+			"who": "you",
+			"text": "Speak for three seconds"
+		},
+		{
+			"t": 5.36,
+			"who": "handos",
+			"text": "Logs: Buy bread on the way home."
+		},
+		{
+			"t": 5.36,
+			"who": "handos",
+			"text": "Ends the flow “test-transcription”: completed"
+		}
+	]
+}

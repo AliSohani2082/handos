@@ -1,0 +1,17 @@
+{
+	"title": "A bell",
+	"about": "A thumbs-up rings it.",
+	"film": {"expect": ["Wakes up", "Plays E♭5"]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Hold a thumbs-up"}
+	],
+	"right": [
+		{"t": 0, "at": [0.55, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.2, "pose": "thumb_up"},
+		{"t": 2.2},
+		{"t": 2.6, "pose": "open"},
+		{"t": 4.5}
+	]
+}

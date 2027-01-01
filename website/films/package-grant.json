@@ -1,0 +1,12 @@
+{
+	"title": "A package without a grant",
+	"about": "clipboard.read is not allowed, and the package says so.",
+	"film": {"awake": true, "package": "clip-reader", "settings": "permissions:\n  clipboard_read: false\n", "expect": ["Logs: Clipboard access is off"]},
+	"steps": [
+		{"t": 0, "say": "Nothing: the script runs as soon as it is loaded"}
+	],
+	"right": [
+		{"t": 0, "gone": true},
+		{"t": 3}
+	]
+}
