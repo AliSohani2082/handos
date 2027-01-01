@@ -1,0 +1,40 @@
+---
+title: Canvas and items
+description: What handOs draws over your windows, how it stays in place, and how you take hold of it.
+---
+
+import Diagram from '../../../components/Diagram.astro';
+
+The canvas is a transparent layer over your desktop. Your scripts put *items* on it: text, pictures, shapes,
+pen strokes, strings, groups, and the drawing of your hands.
+
+<Diagram name="layers">
+	What handOs itself has to tell you is always on top, so no script can cover it.
+</Diagram>
+
+## Items stay
+
+You do not draw a picture on every frame. You make an item once, and it hangs there until you remove it or its
+owner ends. Change it with `:set()`, or let it glide to a new state with `:animate()`.
+
+## Items have an anchor
+
+`at` says where the item belongs. It can be a fixed place, a [signal](/concepts/signals/) such as a
+fingertip, or another item. `follow` says how closely it keeps up: rigidly, or on a spring that lags and
+swings. If its anchor disappears, because the hand left the picture, the item hides until it is back.
+
+## Items can be taken
+
+An item becomes something you can pick up once your script allows it. You then pinch it, carry it, pull it
+off its anchor, throw it away or drop it on a target. The host moves it along with your hand, and your script
+hears when it was taken and when it was let go.
+
+## Whose item it is
+
+An item belongs to what made it. One that was made at the top level of a script lives as long as the script.
+One that was made in a [flow](/concepts/flows/) goes when that flow ends, unless you detach it.
+
+## Used in
+
+- [Drawing on the canvas](/scripting/canvas/) lists the items and their options.
+- [Picking up items](/scripting/picking-up/) makes them something to hold.

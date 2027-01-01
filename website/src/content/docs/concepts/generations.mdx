@@ -1,0 +1,51 @@
+---
+title: Generations and turns
+description: How a changed script takes over, and how handOs copes with one that is broken.
+---
+
+import Diagram from '../../../components/Diagram.astro';
+
+You will change your script often, and sometimes it will be wrong. Two ideas make sure that this does no harm.
+
+## A generation is one loaded set of scripts
+
+<Diagram name="generations">
+	There is no moment in which half of the old script and half of the new one are running.
+</Diagram>
+
+`handos apply` reads your files, loads them in a fresh runtime and swaps. The old generation ends as a whole:
+its bindings, timers, processes and items go, and its keys and buttons are let go. Variables do not carry over.
+What should outlast a change goes into `h.store`.
+
+If the new scripts do not load, you see the error and the old ones keep running. `handos rollback` returns to
+the version before, and `handos preview` tries a script without letting it act on the desktop.
+
+If the daemon starts and finds a broken script, it uses the last one that worked. If there is none, it uses the built-in one.
+
+## Loading only declares
+
+The top level of a script says what there is: bindings, modes, flows, items. It must not press keys, play sounds
+or send requests, because the script may never take over. Do that in a handler, a flow, a timer or `h.on_ready`,
+which runs once the generation is live.
+
+## A turn is one stretch of running
+
+Between two waits a script runs without a break. This stretch is a *turn*. Only one turn runs at a time, so two
+handlers never change the same table at the same moment.
+
+| Processor time in one turn | What handOs does |
+| --- | --- |
+| up to 2 ms | nothing |
+| over 2 ms | counts it, and `handos inspect` shows the number |
+| over 50 ms | stops it with an error |
+
+A stopped turn does not end your script. The other handlers go on. A binding that fails three times in ten seconds
+is switched off, and the log says why. Both limits are [settings](/reference/settings/).
+
+Waiting costs nothing. A process can sleep for an hour, because only the time in which it runs counts.
+
+## Used in
+
+- [Your first script](/scripting/first-script/) checks, previews, applies and rolls back.
+- [Limits and errors](/scripting/limits-and-errors/) has every limit.
+- [Debug a script](/scripting/debugging/) shows what is running.

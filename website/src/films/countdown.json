@@ -1,0 +1,43 @@
+{
+	"title": "A countdown",
+	"of": "53a8a10b355626d3",
+	"recipe": "93d2bfa41911b95e",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Hold a peace sign with your left hand"
+		},
+		{
+			"t": 1.59,
+			"who": "handos",
+			"text": "Starts the flow “countdown”"
+		},
+		{
+			"t": 1.75,
+			"who": "handos",
+			"text": "Counts from 3 to 1, a second each"
+		},
+		{
+			"t": 4.59,
+			"who": "handos",
+			"text": "Ends the flow “countdown”: completed"
+		},
+		{
+			"t": 4.75,
+			"who": "handos",
+			"text": "Shows “Time is up”, and the number is gone"
+		}
+	]
+}

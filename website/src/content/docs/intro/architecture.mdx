@@ -1,0 +1,64 @@
+---
+title: How handOs works
+description: The programs handOs consists of, and the way from a camera picture to a click.
+---
+
+import Diagram from '../../../components/Diagram.astro';
+
+handOs is a daemon that runs in the background, and a few programs around it. This page follows a
+movement of your hand through all of them.
+
+## The parts
+
+<Diagram name="architecture">
+	Solid boxes are parts of handOs, and blue is Luau. Dashed boxes are what it works with.
+</Diagram>
+
+| Part | What it does |
+| --- | --- |
+| Tracker | A Python program that reads the webcam and finds 21 points on each hand with MediaPipe. Only these points leave it. It throws the pictures away. |
+| Host | The heart of the daemon. It turns points into hands, recognises gestures, keeps the canvas and the modes, and moves the pointer. |
+| Scripts | Your Luau scripts, the packages and the standard library. They run on a thread of their own. |
+| Overlay | A transparent layer over your windows, on which handOs draws. Your mouse clicks through it. |
+| Providers | Programs that scripts can call for speech, language models or whatever you connect. You name them in the settings. |
+| `handos` | The command in your terminal. `handos apply`, `inspect` and `logs` talk to the running daemon. |
+
+The daemon starts the tracker for you and starts it again if it hangs or exits. The tracker and the
+providers are separate programs, so one of them can fail without taking the daemon with it.
+
+## From the camera to a click
+
+The host does the same work for every camera frame:
+
+<Diagram name="loop">
+	The host hands an event over and goes on. It does not wait for the script to answer.
+</Diagram>
+
+1. **Points arrive.** The host works out which hand is left and which is right, smooths the points and
+   places them on the screen.
+2. **Things move.** The hands, items attached to them, a held picture and the pointer follow. No script
+   takes part in this.
+3. **Triggers are checked.** The gestures your script asked for are compared with the hands.
+4. **Your script hears of it.** If a gesture happened, its handler gets an event.
+5. **Commands come back.** What the handler asks for, such as a click or a new item, returns to the host,
+   which carries it out and draws.
+
+## What follows from this
+
+**A script says what, the host does it.** You do not write a loop that looks at the hands. You declare a
+trigger once and attach an item once, and the host does the work on every frame. That is why movement
+stays smooth while a script is busy.
+
+**The host keeps the desktop safe.** Every key and button a script presses goes through the host, which
+remembers it. When a script ends, or handOs goes to sleep or shuts down, the host lets go of what is
+still held.
+
+**The same code runs without a camera.** The host needs hand points, and it does not matter where they
+come from. This is how you can [record a gesture and replay it](/scripting/debugging/), and how the films
+in this documentation were made: animated hands perform a gesture, and handOs runs the script.
+
+## Next
+
+- [Why scripts are written in Luau](/intro/why-luau/)
+- [Hands and hand units](/concepts/hands/)
+- [Privacy](/use/privacy/)

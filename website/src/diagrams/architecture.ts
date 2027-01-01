@@ -1,0 +1,25 @@
+export default {
+	height: 520,
+	label: 'The webcam feeds the tracker, a separate Python program that finds 21 points on each hand. It sends the points to the handos daemon. Inside the daemon the host turns them into gestures and a picture, and exchanges events and commands with your scripts, which run on a thread of their own. The daemon draws on the overlay, moves the pointer, types, plays sound, and talks to providers, which are separate programs. The handos command talks to the daemon.',
+	boxes: [
+		{ at: [30, 8, 150, 38], title: 'Webcam', kind: 'outside' },
+		{ at: [30, 84, 150, 64], title: 'Tracker', lines: ['a Python program', 'with MediaPipe'] },
+		{ at: [250, 84, 140, 64], title: 'handos', lines: ['the command', 'in your terminal'] },
+		{ at: [10, 196, 380, 176], title: 'handos daemon', kind: 'group' },
+		{ at: [22, 232, 156, 126], title: 'Host', lines: ['hands', 'gestures and modes', 'canvas', 'pointer and keys'] },
+		{ at: [262, 232, 116, 126], title: 'Scripts', lines: ['Luau,', 'on a thread', 'of their own'], kind: 'script' },
+		{ at: [10, 424, 116, 88], title: 'Overlay', lines: ['drawn over', 'your windows'], kind: 'outside' },
+		{ at: [142, 424, 116, 88], title: 'Desktop', lines: ['pointer, keys,', 'clipboard, sound'], kind: 'outside' },
+		{ at: [274, 424, 116, 88], title: 'Providers', lines: ['programs for', 'speech and', 'language'], kind: 'outside' },
+	],
+	arrows: [
+		{ path: [[105, 48], [105, 82]], label: 'pictures', at: [115, 70] },
+		{ path: [[150, 150], [150, 230]], label: '21 points per hand', at: [160, 178] },
+		{ path: [[320, 150], [320, 194]], label: 'apply', at: [330, 178], both: true },
+		{ path: [[180, 272], [260, 272]], label: 'events', at: [220, 264], anchor: 'middle' },
+		{ path: [[260, 318], [180, 318]], label: 'commands', at: [220, 338], anchor: 'middle' },
+		{ path: [[68, 374], [68, 422]] },
+		{ path: [[200, 374], [200, 422]] },
+		{ path: [[332, 374], [332, 422]], both: true },
+	],
+};

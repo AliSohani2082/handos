@@ -131,3 +131,91 @@
 		padding-top: var(--sl-mobile-toc-height);
 	}
 }
+
+/* Diagrams (src/components/Diagram.astro), in the colours of the theme. */
+.diagram {
+	margin: 1.5rem 0;
+	max-width: 34rem;
+	padding: 1rem;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 0.5rem;
+}
+
+.diagram svg {
+	display: block;
+	width: 100%;
+	max-width: 30rem;
+	height: auto;
+	margin-inline: auto;
+	color: var(--sl-color-gray-2);
+	font-size: 13px;
+}
+
+.diagram text {
+	fill: currentColor;
+}
+
+.diagram .title {
+	fill: var(--sl-color-white);
+	font-weight: 600;
+}
+
+.diagram .mono text,
+.diagram .free.mono {
+	font-family: var(--__sl-font-mono);
+	font-size: 12px;
+}
+
+.diagram rect {
+	fill: var(--sl-color-gray-6);
+	stroke: var(--sl-color-gray-4);
+}
+
+.diagram .script rect {
+	fill: var(--sl-color-accent-low);
+	stroke: var(--sl-color-accent);
+}
+
+.diagram .outside rect {
+	fill: none;
+	stroke-dasharray: 4 3;
+}
+
+.diagram .group rect {
+	fill: none;
+}
+
+.diagram .script text {
+	fill: var(--sl-color-white);
+}
+
+.diagram .arrow polyline {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+}
+
+.diagram .arrow .dashed {
+	stroke-dasharray: 4 3;
+}
+
+.diagram marker path {
+	fill: var(--sl-color-gray-2);
+}
+
+.diagram .bone {
+	fill: none;
+	stroke: var(--sl-color-accent);
+	stroke-width: 2.5;
+	stroke-linejoin: round;
+}
+
+.diagram .joint {
+	fill: var(--sl-color-accent-high);
+}
+
+.diagram figcaption {
+	margin-top: 0.75rem;
+	font-size: var(--sl-text-sm);
+	color: var(--sl-color-gray-2);
+}

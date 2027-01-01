@@ -1,0 +1,57 @@
+---
+title: What handOs is for
+description: The goal of the project, what belongs to the core, and what is left to scripts.
+---
+
+import Diagram from '../../../components/Diagram.astro';
+
+handOs lets you use a Linux desktop with your bare hands, in front of an ordinary webcam. The larger
+goal is that *you* decide what your hands do.
+
+## A platform for hand input
+
+A program with a fixed set of gestures fits the person who designed it. handOs aims to be for hand
+input what Neovim is for text: a core that does the hard parts, and a language in which you write the
+rest. You can use it as it comes, change one gesture, or build something nobody has thought of.
+
+<Diagram name="core">
+	Everything that says what a hand *does* is written in Luau, on top of the `handos` API. The core
+	gives scripts hands, gestures, drawing, sound and the desktop.
+</Diagram>
+
+The line between the two is strict. The core has no built-in click: pointing, clicking, dragging and
+scrolling are a [script in the standard library](/scripting/standard-library/), and so are the open
+palm that wakes handOs and the fist that puts it to sleep. If you do not like them, leave them out or
+[change them](/scripting/standard-library/).
+
+## What you can build
+
+- **Shortcuts.** A swipe that turns the page, a pinch that holds Ctrl.
+- **Things in the air.** Notes, pictures and strings that hang over your windows and that you can take
+  in your hand. [`air_strings.luau`](/start/examples/) is an instrument made of them.
+- **Interactions with several steps.** Speak a thought, see five words on your fingertips, pull one off
+  and type it.
+- **Your own tools in between.** A script can call a web service, or a program of yours in any language.
+
+## What it promises
+
+- **A script cannot take your desktop with it.** One that hangs is stopped, one that does not load
+  leaves the running one alone, and whatever it held down is let go. See
+  [Generations and turns](/concepts/generations/).
+- **Somebody else's script asks first.** A [package](/concepts/packages/) starts without access to your
+  keyboard, microphone, screen or network.
+- **The camera stays private.** Pictures are read on your computer and thrown away. See
+  [Privacy](/use/privacy/).
+
+## What it is not
+
+- **A lock.** handOs does not know whose hands it sees. Whoever stands in front of the camera can use
+  it, so protect a screen with its lock screen.
+- **A graphics engine.** Scripts draw with the items of the [canvas](/concepts/canvas/). They cannot run
+  code on the graphics card.
+
+## Next
+
+- [How handOs works](/intro/architecture/)
+- [Why scripts are written in Luau](/intro/why-luau/)
+- [Install handOs](/start/install/)

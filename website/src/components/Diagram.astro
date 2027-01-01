@@ -1,0 +1,104 @@
+---
+// Draws one of src/diagrams/. A drawing is 400 units wide, so that its text can still be read on a
+// phone; the caption and `label` carry the same claim for those who cannot see it.
+interface Box {
+	at: [number, number, number, number];
+	title?: string;
+	lines?: string[];
+	/** `script` is what runs in Luau, `outside` what is not handOs, `group` holds other boxes. */
+	kind?: 'plain' | 'script' | 'outside' | 'group';
+	mono?: boolean;
+}
+interface Arrow {
+	path: [number, number][];
+	label?: string;
+	at?: [number, number];
+	anchor?: 'start' | 'middle' | 'end';
+	both?: boolean;
+	dashed?: boolean;
+}
+interface Text {
+	at: [number, number];
+	text: string;
+	anchor?: 'start' | 'middle' | 'end';
+	kind?: 'title' | 'mono' | 'accent';
+}
+interface Drawing {
+	height: number;
+	label: string;
+	boxes?: Box[];
+	arrows?: Arrow[];
+	texts?: Text[];
+	lines?: [number, number][][];
+	dots?: [number, number][];
+}
+interface Props {
+	name: string;
+}
+
+const all = import.meta.glob<{ default: Drawing }>('../diagrams/*.ts', { eager: true });
+const { name } = Astro.props;
+const drawing = all[`../diagrams/${name}.ts`]?.default;
+if (!drawing) throw new Error(`there is no src/diagrams/${name}.ts`);
+const { height, label, boxes = [], arrows = [], texts = [], lines = [], dots = [] } = drawing;
+const line = 17;
+
+/** Where the first line of a box's text stands. A group has its title at the top. */
+const first = ({ at: [, y, , h], title, lines = [], kind }: Box) =>
+	kind === 'group' ? y + 21 : y + h / 2 + 4.5 - (((title ? 1 : 0) + lines.length - 1) * line) / 2;
+const points = (path: [number, number][]) => path.map((point) => point.join(',')).join(' ');
+---
+
+<figure class="diagram">
+	<svg viewBox={`0 0 400 ${height}`} role="img" aria-label={label}>
+		<defs>
+			<marker id={`${name}-tip`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+				<path d="M0,0.5 L7.5,4 L0,7.5 z"></path>
+			</marker>
+		</defs>
+		{
+			boxes.map((box) => (
+				<g class:list={['box', box.kind ?? 'plain', { mono: box.mono }]}>
+					<rect x={box.at[0]} y={box.at[1]} width={box.at[2]} height={box.at[3]} rx="7" />
+					{[...(box.title ? [box.title] : []), ...(box.lines ?? [])].map((text, i) => (
+						<text
+							class:list={{ title: box.title && i === 0 }}
+							x={box.kind === 'group' ? box.at[0] + 12 : box.at[0] + box.at[2] / 2}
+							y={first(box) + i * line}
+							text-anchor={box.kind === 'group' ? 'start' : 'middle'}
+						>
+							{text}
+						</text>
+					))}
+				</g>
+			))
+		}
+		{lines.map((path) => <polyline class="bone" points={points(path)} />)}
+		{dots.map(([x, y]) => <circle class="joint" cx={x} cy={y} r="4" />)}
+		{
+			arrows.map((arrow) => (
+				<g class="arrow">
+					<polyline
+						class:list={{ dashed: arrow.dashed }}
+						points={points(arrow.path)}
+						marker-end={`url(#${name}-tip)`}
+						marker-start={arrow.both ? `url(#${name}-tip)` : undefined}
+					/>
+					{arrow.label && (
+						<text x={arrow.at![0]} y={arrow.at![1]} text-anchor={arrow.anchor ?? 'start'}>
+							{arrow.label}
+						</text>
+					)}
+				</g>
+			))
+		}
+		{
+			texts.map(({ at, text, anchor = 'start', kind }) => (
+				<text class:list={['free', kind]} x={at[0]} y={at[1]} text-anchor={anchor}>
+					{text}
+				</text>
+			))
+		}
+	</svg>
+	<figcaption><slot /></figcaption>
+</figure>
