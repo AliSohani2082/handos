@@ -76,5 +76,8 @@ cargo test --workspace
 cd trackers/mediapipe-py && uv run ruff check && uv run pytest
 ```
 
+After a change to the tracker's code for cameras, also run its test at a computer with a webcam:
+`cargo test -p handos-tracker --test camera -- --ignored`.
+
 Every change arrives by pull request. Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org/).
