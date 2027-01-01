@@ -4,7 +4,7 @@ title: Follow hands without Python
 status: Done
 assignee: []
 created_date: '2027-01-01T07:21:13Z'
-updated_date: '2027-01-01T08:59:31Z'
+updated_date: '2027-01-01T22:07:37Z'
 labels:
   - core
   - tracker
@@ -59,6 +59,13 @@ modified_files:
   - crates/handos-tracker/tests/golden/results.bin
   - crates/handos-tracker/tests/webcam.jpg
   - docs/native-tracker.md
+  - crates/handos-gesture/tests/engine/modes.rs
+  - crates/handos/src/trace_cmd.rs
+  - website/src/content/docs/start/install.mdx
+  - website/src/content/docs/reference/settings.md
+  - website/src/content/docs/reference/commands.md
+  - website/src/content/docs/intro/architecture.mdx
+  - website/src/content/docs/reference/files.md
 priority: high
 type: feature
 ordinal: 25000
@@ -99,6 +106,14 @@ A program of its own stays the right shape: the daemon and any tracker already t
 8. While handOs sleeps, only glance at the hands, and look closer when somebody begins to wake it.
 <!-- SECTION:PLAN:END -->
 
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PR #35 review. The tracker checks for complete decoding before publishing a trace, accepts positive camera dimensions and searches again when a hand disappears. A missed idle frame no longer releases a held wake gesture. Timed recordings wait for the first picture when the camera reopens. The testbench tracks Python source changes, mounts the uv runtime and runs local executables by absolute path.
+
+The Rust workspace passed with 764 tests and 26 ignored by default. The separate host regression and model-dependent palm test passed, as did Clippy, formatting, 18 testbench tests, 44 documentation examples and the site build. Checked two short recordings from hotkey-only sleep, pause and Ctrl-C, small films, a failing decoder and Python tracking in Docker. No physical camera was available for this review.
+<!-- SECTION:NOTES:END -->
+
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
@@ -106,7 +121,7 @@ A program of its own stays the right shape: the daemon and any tracker already t
 
 - The two networks run in an engine of its own in place of ONNX Runtime: they have only 13 kinds of steps, so no converted model and no C++ library are needed. Each kind is tested against results of the original engine, with AVX2 and without.
 - Without `tracker.command`, handOs starts `handos-tracker` if it is installed and `handos-tracker-mp` otherwise. `doctor`, `status` and `bench` know which one.
-- While handOs sleeps, the tracker stays at 5 pictures a second unless a hand comes into view or begins what wakes it; before, any hand in the picture made that 15 to 30. A recording still gets every picture.
+- With the starter script, handOs can sleep at the configured idle rate (5 fps by default) even with hands in view. A sleep-mode swipe listener keeps the tracker above idle while hands are visible. Recording requests full rate unless paused.
 
 Goals of the design that are not reached: two hands at 30 pictures a second take 55 % of a core (goal 35 %), and somebody who sits in the picture costs the tracker alone the 3 % that the goal allows it and the daemon together.
 
