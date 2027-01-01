@@ -1,0 +1,44 @@
+---
+title: Flows and processes
+description: Interactions with several steps, written as one function that cleans up after itself.
+---
+
+import Diagram from '../../../components/Diagram.astro';
+
+A handler reacts to one event. For "point at it, confirm within five seconds, otherwise forget it" you need
+several, in order. That is a **flow**. Each time it runs is a **process**.
+
+## Waiting is allowed
+
+A process is a function that may wait: for a gesture, for some seconds, for an answer from a web service. While
+it waits, nothing else stands still. [Why scripts are written in Luau](/intro/why-luau/) shows how that works.
+
+Waits take a time limit. An interaction that the user has walked away from then ends by itself.
+
+## A process cleans up
+
+<Diagram name="process">
+	However it ends, a process leaves nothing behind.
+</Diagram>
+
+This is the most useful property of a flow. In a handler you have to think of every way in which something can
+go wrong and tidy up in each of them. In a flow you make a label and hold a key, and both are gone when the
+process is over. If something should stay, such as a note the user has pulled off, *detach* it.
+
+## Several at once
+
+By default a flow runs once at a time, and a new start is ignored while it does. It can also start over, or run
+several processes side by side. When handOs falls asleep, processes are cancelled unless you say otherwise.
+
+## Handler or flow?
+
+| Use a handler when | Use a flow when |
+| --- | --- |
+| one gesture does one thing | a gesture starts something with more steps |
+| nothing has to be tidied up | something is shown, held or recorded meanwhile |
+| | it has to be possible to cancel it |
+
+## Used in
+
+- [Flows](/scripting/flows/) starts, cancels and nests them.
+- [Sound and voice](/scripting/sound-and-voice/) records in a flow.

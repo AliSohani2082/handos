@@ -1,0 +1,33 @@
+{
+	"title": "A loop that turns yellow",
+	"about": "Draw mode, a loop, and what the script makes of it.",
+	"film": {"poster": 6.4, "expect": ["Wakes up", "Enters the mode “draw”"], "shows": [{"t": 2.95, "say": "A blue line follows the pinch"}, {"t": 5.25, "say": "The closed loop turns yellow"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Hold a peace sign to start drawing"},
+		{"t": 2.2, "say": "Pinch and draw a loop, back to where it began"},
+		{"t": 5.1, "say": "Open your fingers"}
+	],
+	"right": [
+		{"t": 0, "at": [0.5, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.2, "pose": "peace"},
+		{"t": 2.0},
+		{"t": 2.4, "tip": [0.5, 0.25], "pose": "ready"},
+		{"t": 2.7},
+		{"t": 2.8, "tip": [0.5, 0.25], "pose": "pinch"},
+		{"t": 2.95, "tip": [0.5, 0.25]},
+		{"t": 3.21, "tip": [0.43, 0.3]},
+		{"t": 3.47, "tip": [0.4, 0.42]},
+		{"t": 3.73, "tip": [0.43, 0.54]},
+		{"t": 3.99, "tip": [0.5, 0.6]},
+		{"t": 4.25, "tip": [0.57, 0.54]},
+		{"t": 4.51, "tip": [0.6, 0.42]},
+		{"t": 4.77, "tip": [0.57, 0.3]},
+		{"t": 5.03, "tip": [0.5, 0.25]},
+		{"t": 5.1},
+		{"t": 5.25, "tip": [0.5, 0.25], "pose": "ready"},
+		{"t": 6.0, "at": [0.7, 0.75], "pose": "open"},
+		{"t": 7}
+	]
+}

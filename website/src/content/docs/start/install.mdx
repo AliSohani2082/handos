@@ -1,0 +1,97 @@
+---
+title: Install handOs
+description: Build handOs and its webcam tracker, then check your Linux desktop.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Install the `handos` command and the MediaPipe tracker. When you start the daemon, it starts the tracker for you.
+
+## Requirements
+
+- A Linux desktop login with `XDG_RUNTIME_DIR` set.
+- On Wayland, a compositor with wlr layer shell and version 2 or later of the wlr virtual pointer manager, such as Hyprland, Sway or labwc. GNOME and KDE Plasma on Wayland lack the required virtual pointer protocol. Other desktop features can depend on additional protocols.
+- On X11, a server with XTEST and SHAPE 1.1. A compositing window manager such as XFCE's improves overlay transparency.
+- A webcam your user can open. The default device is `/dev/video0`.
+- Stable Rust and Cargo, Python 3.12 or newer, uv and Git.
+
+On Wayland, the overlay also needs a working Vulkan driver. Sound is optional. handOs tries ALSA and can fall back to `pw-cat` or `pacat`.
+
+## Install build packages
+
+<Tabs>
+<TabItem label="Arch">
+
+```bash
+sudo pacman -S base-devel alsa-lib wayland libxkbcommon
+```
+
+</TabItem>
+<TabItem label="Debian and Ubuntu">
+
+```bash
+sudo apt install build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev
+```
+
+</TabItem>
+<TabItem label="Fedora">
+
+```bash
+sudo dnf install gcc-c++ pkgconf alsa-lib-devel wayland-devel libxkbcommon-devel
+```
+
+</TabItem>
+</Tabs>
+
+## Install the command and tracker
+
+```bash
+git clone https://github.com/AliSohani2082/handos.git handos
+cd handos
+cargo install --locked --path crates/handos
+uv tool install ./trackers/mediapipe-py
+```
+
+With the default install locations, put `~/.cargo/bin` and `~/.local/bin` on your `PATH`. Run `uv tool update-shell` and open a new shell if uv's tool directory is missing. Use `command -v handos handos-tracker-mp` to check that the shell finds both commands.
+
+## Prepare the hand model
+
+The first time it starts, the tracker downloads `hand_landmarker.task` and checks it against a pinned SHA-256 checksum. The default path is `~/.local/share/handos/models/hand_landmarker.task`. If you set an absolute `XDG_DATA_HOME`, use its `handos/models/` subdirectory.
+
+For an offline machine, copy the verified model from a working installation of the same version. Prepare the Rust build and Python dependencies while you still have network access, or provision those dependencies separately. The camera and gesture recognition can then run offline.
+
+## Check the installation
+
+```bash
+handos doctor
+```
+
+The check prints a tick for success, a cross for failure, an exclamation mark for a warning and a dot for information. The command exits with status 1 if a required check fails.
+
+| Check | What to do |
+| --- | --- |
+| Settings or scripts | Fix the reported problem in the file and run the check again. Missing settings use defaults. |
+| Desktop or Vulkan | Run from your graphical session. Check the compositor's protocols or the Vulkan driver reported by the check. |
+| Tracker | Check its executable, `PATH` and any custom `tracker.command`. |
+| Model | A missing model is normal before first use. Replace a mismatched model with a verified copy, or remove it and restart with network access. |
+| Camera | Stop the daemon to run the probe. Check the device and your access to it. Below 24 fps, try lighting your hand more evenly. |
+| Secrets, providers or packages | Follow the file-mode hint for secrets, check the provider executables and review any reported package grants. |
+| Calibration | Calibrate after you start the daemon if you have no saved calibration or the file is invalid. |
+
+## Update or remove handOs
+
+From the checkout, run `git pull`, repeat the Cargo install command and run `uv tool install --reinstall ./trackers/mediapipe-py`. Update the daemon and tracker together, then restart the daemon. If it runs as a service, follow [the service update steps](/start/service/).
+
+To remove handOs, stop the daemon first. If you enabled the user service, disable and remove it using [the service instructions](/start/service/). Then run:
+
+```bash
+cargo uninstall handos
+uv tool uninstall handos-tracker-mp
+```
+
+See [Files and directories](/reference/files/) to decide which settings and saved data to keep.
+
+## Next
+
+- [First steps](/start/first-steps/)
+- [Troubleshooting](/use/troubleshooting/)

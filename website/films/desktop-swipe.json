@@ -1,0 +1,15 @@
+{
+	"title": "A swipe that switches windows",
+	"about": "The left hand swipes to the left.",
+	"film": {"expect": ["Wakes up", "Presses Alt+Tab"]},
+	"steps": [
+		{"t": 0, "say": "Show your left palm"},
+		{"t": 1.2, "say": "Swipe to the left"}
+	],
+	"left": [
+		{"t": 0, "at": [0.6, 0.55], "size": 0.15},
+		{"t": 1.4},
+		{"t": 1.6, "at": [0.2, 0.55]},
+		{"t": 3.4}
+	]
+}

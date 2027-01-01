@@ -1,0 +1,17 @@
+{
+	"title": "A target for a fingertip",
+	"about": "Half a second inside the circle is enough.",
+	"film": {"poster": 3, "expect": ["Wakes up"], "shows": [{"t": 2.4, "say": "The message “Target reached” appears"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Put the tip of your index finger into the circle"}
+	],
+	"right": [
+		{"t": 0, "at": [0.45, 0.65], "size": 0.15},
+		{"t": 0.9},
+		{"t": 2.0, "tip": [0.5, 0.2], "pose": "point"},
+		{"t": 3.2},
+		{"t": 4.0, "at": [0.45, 0.65], "pose": "open"},
+		{"t": 4.6}
+	]
+}

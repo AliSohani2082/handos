@@ -1,0 +1,33 @@
+{
+	"title": "An open palm towards the camera",
+	"of": "7837bea63b240017",
+	"recipe": "468e02f5d84a4bfc",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 2.6,
+			"who": "you",
+			"text": "Turn your hand around"
+		},
+		{
+			"t": 3.8,
+			"who": "you",
+			"text": "Show the palm again"
+		},
+		{
+			"t": 5.1,
+			"who": "handos",
+			"text": "The message “Open palm held towards the camera” appears"
+		}
+	]
+}

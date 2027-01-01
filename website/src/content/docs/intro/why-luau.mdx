@@ -1,0 +1,95 @@
+---
+title: Why scripts are written in Luau
+description: What handOs needs from a scripting language, how Luau provides it, and what it costs.
+---
+
+import Diagram from '../../../components/Diagram.astro';
+
+Scripts for handOs are written in [Luau](https://luau.org), a small language that grew out of Lua. If you
+know Lua, you can read it at once. This page says what handOs needs from its language and how Luau meets
+those needs.
+
+## A script must not take the desktop with it
+
+A script holds your mouse button down. If it hangs at that moment, you cannot use your computer, so
+handOs has to be able to stop any script at any point.
+
+- **It can be interrupted.** handOs stops a turn after 50 ms of processor time, even an endless loop, and
+  even if the script tries to catch the error.
+- **Its memory is limited.** All scripts together get 64 MiB.
+- **It is sandboxed.** Luau comes without access to files, programs or the network. A script reaches the
+  world only through the `handos` API, where a call can be refused. That makes
+  [capabilities for packages](/concepts/packages/) possible.
+
+The project tried this before it built on Luau. Ten scripts attacked the runtime with endless loops, memory
+bombs and runaway recursion. All of them were stopped, none ran for longer than about 50 ms, and the
+runtime could still be used afterwards. These attacks are now tests of handOs.
+
+## Interactions take time
+
+A gesture is over in a moment, an interaction is not. "Record while the fist is closed, ask for the words,
+then wait until one is pulled off" has pauses of seconds in it. In Luau a function can stop in the middle
+and go on later, so you write the steps in the order in which they happen:
+
+:::example{film="countdown"}
+```luau
+local h = handos
+local g = h.gesture
+h.std.setup()
+
+h.flow("countdown", {
+    trigger = g.pose({ hand = h.hand.left, is = "peace" }):hold(0.4),
+}, function(p)
+    local label = h.canvas.text({
+        text = "3", size = 96, at = h.point.output(0.5, 0.4),
+    })
+    for left = 3, 1, -1 do
+        label:set({ text = left })
+        p:sleep(1)
+    end
+    h.notify("Time is up")
+end)
+```
+:::
+
+<Diagram name="turns">
+	The loop looks as if it blocked everything for three seconds. In fact it runs for a few short moments.
+</Diagram>
+
+There are no callbacks inside callbacks and no state to carry along. The label goes away by itself,
+because it belongs to the [process](/concepts/flows/) that made it.
+
+## Trying things out has to be quick
+
+You find the right gesture by trying. `handos apply` builds a new runtime with the standard library and
+your script and swaps it in. On a laptop from 2018, loading a small script with a standard library of
+143 lines took under 1 ms, and with one of 3,143 lines about 9 ms. handOs can afford to start afresh every time, so nothing old
+is left over.
+
+## Mistakes should show early
+
+Luau is Lua with types, and the types are optional. You can write a script without a single one. handOs
+still ships [definitions for its whole API](/reference/api/), so your editor completes names, shows the
+description of a function, and underlines a misspelt option before you run anything.
+
+## It has to be easy to read and to embed
+
+- A binding is a function call with a table of options: `g.pose({ is = "peace" }):hold(0.4)`. It reads
+  like a settings file, and it is a program when you need one.
+- Luau is built into `handos`. There is no interpreter to install and no version to match.
+
+## What it costs
+
+- **Lua libraries do not simply work.** There is no package manager for them here, and those that open
+  files or load C code cannot run in the sandbox. `require` loads your own modules and the standard
+  library.
+- **Heavy work does not belong in a script.** Speech recognition or image processing goes into a
+  [provider](/extend/write-a-provider/), a separate program in any language you like.
+- **It is one more language.** If you have never seen it, [Your first script](/scripting/first-script/)
+  explains the little you need.
+
+## Next
+
+- [Your first script](/scripting/first-script/)
+- [Generations and turns](/concepts/generations/)
+- [Flows and processes](/concepts/flows/)

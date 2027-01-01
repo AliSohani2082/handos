@@ -1,0 +1,18 @@
+{
+	"title": "A package that counts its starts",
+	"of": "9dd8f538df2df21f",
+	"recipe": "32ae735cea120aa2",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Nothing: the script runs as soon as it is loaded"
+		},
+		{
+			"t": 0,
+			"who": "handos",
+			"text": "Logs: Package starts: 1"
+		}
+	]
+}

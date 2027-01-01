@@ -200,9 +200,10 @@ pub enum Settings {
 }
 
 impl Settings {
-    /// Those of the running Hyprland. Only one that reads Lua also runs it.
+    /// Those of the running Hyprland. Only one that reads Lua also runs it. One that does not
+    /// answer at all may just be busy.
     pub fn of_this() -> Self {
-        match query("/eval return") {
+        match (0..3).find_map(|_| query("/eval return")) {
             Some(reply) if reply.trim() == "ok" => Self::Lua,
             _ => Self::Conf,
         }

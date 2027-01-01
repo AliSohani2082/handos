@@ -243,10 +243,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     events,
                     script,
                     size,
+                    desktop,
                     fps,
                     background,
                     camera,
                     captions,
+                    awake,
                 },
         } => {
             let path = path?;
@@ -276,7 +278,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     config,
                     bundle,
                     settings: settings.script_config(),
+                    ceilings: settings.ceilings(),
+                    awake,
                     size,
+                    desktop_height: desktop as f32,
                     fps,
                     behind: match camera {
                         Some(film) => render_cmd::Behind::Camera(film),

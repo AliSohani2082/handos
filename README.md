@@ -4,6 +4,8 @@ handOs lets you control a Linux desktop with your hands through a webcam, and le
 
 > **Status: milestones M1 to M4 are implemented.** M1 is the pointer, M2 the scripts, M3 the canvas (things that hang in the air and can be picked up), M4 flows, sound and providers (speech, language models). The measurements in `docs/m1-results.md` that need a person at the desk are still open. Of M5 the native tracker is there ([its numbers](docs/native-tracker.md)); learned poses have not begun.
 
+The user documentation, from the first run to writing scripts and packages, is in [`website/`](website/). To read it, run `npm ci` and `npm run dev` there.
+
 ## What it does
 
 Out of the box your hand is a mouse: it points, clicks, drags and scrolls ([gestures](#using-it)). Everything beyond that is a script, and the pointer itself is one too. `examples/` has three:
@@ -128,7 +130,7 @@ If the tracker fails to connect within 30 s or stops sending frames for 1 s, the
 
 ### Using it
 
-Wake handOs with an open palm held toward the camera for half a second (either hand), or with `handos toggle`. A green dot appears at the top right of the target output.
+Wake handOs with an open palm held toward the camera for half a second (either hand), or with `handos toggle`. A badge with a blue dot appears at the top right of the target output.
 
 | Gesture (right hand) | Action |
 |---|---|
@@ -311,7 +313,7 @@ bind = SUPER, H, exec, handos toggle
 | `handos bench --jitter TRACE [--windows REPS.json] [--output WxH]` | Offline: replay a trace and report pointer jitter (px RMS) over the `hold` windows. |
 | `handos trace record FILE [--seconds S]` | Ask the running daemon to record its tracker packets until Ctrl+C or `S` seconds. Meanwhile it looks at every picture of the camera, even asleep. |
 | `handos trace replay FILE [--speed X] [--headless] [--awake]` | Play a trace through your script on its own clock. `--speed 0` plays as fast as possible. Without `--headless`, the overlay appears and **the system pointer moves**. `--awake` starts awake. |
-| `handos trace render FILE --out VIDEO [--script S] [--size WxH] [--background B] [--captions]` | Turn a trace, or a choreography from `scenarios/`, into a video with sound. `B` is a colour, a picture or a video. Touches nothing on the desktop. `--events LIST` also writes down every click, key, note and log line, `--camera FILM` puts the film the hands come from behind them, and `--scene FILE` takes the script and the answers from a choreography. |
+| `handos trace render FILE --out VIDEO [--script S] [--size WxH] [--desktop H] [--background B] [--awake] [--captions]` | Turn a trace, or a choreography from `scenarios/`, into a video with sound. `B` is a colour, a picture or a video, and `H` the height of the desktop in logical pixels: a lower one makes everything larger. Touches nothing on the desktop. `--events LIST` also writes down every click, key, note and log line, `--camera FILM` puts the film the hands come from behind them, and `--scene FILE` takes the script and the answers from a choreography. |
 | `handos init`, `check`, `apply [--watch]`, `preview`, `rollback` | Work on your script ([Scripts](#scripts)). |
 | `handos api [--types \| --std MODULE]` | The scripting reference, the Luau type definitions, or the source of a standard-library module. |
 | `handos eval CODE`, `mode [NAME]` | Run a line of Luau in the daemon; print or set the mode. |
@@ -456,6 +458,7 @@ providers/                   speech and language models as separate programs (uv
 trackers/mediapipe-py/       the tracker in Python (uv project)
 traces/                      recorded traces used by the tests
 packaging/systemd/           the user service
+website/                     the user documentation (Astro and Starlight)
 tools/recorder/              films your hands while you follow a figure
 tools/testbench/             plays the films to handOs on XFCE and Wayland and reports what happened
 tools/                       click-test.html (the 95/100 exit test) and one-off scripts

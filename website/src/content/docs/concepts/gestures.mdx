@@ -1,0 +1,47 @@
+---
+title: Triggers, bindings and handlers
+description: How a gesture becomes a call of your function, and what happens when two gestures compete.
+---
+
+import Diagram from '../../../components/Diagram.astro';
+
+Three words describe how a script reacts to a hand:
+
+- A **trigger** says what to watch for: "a pinch of the left hand, held for 0.4 seconds".
+- A **handler** is your function that runs when it happens.
+- A **binding** ties the two together. `h.on(trigger, handler)` makes one.
+
+## Triggers are values
+
+`g.pinch({ hand = h.hand.left })` does nothing by itself. It is a description that you can keep, reuse and
+build on. Modifiers such as `:hold(0.4)` or `:tap()` make a new trigger from an old one, and
+`g.all`, `g.any`, `g.none` and `g.seq` combine several.
+
+The host does the watching, on every camera frame. Your script is not asked, unless you write a trigger
+of your own with `g.custom`.
+
+## The life of a gesture
+
+<Diagram name="gesture">
+	Each blue box is a handler you can give. If you pass a single function, it is called for `began` or
+	`fired`.
+</Diagram>
+
+A gesture either lasts or happens in an instant. What lasts can end in two ways. *Ended* means that you
+let go. *Cancelled* means that it was interrupted, because the hand left the picture or something else
+took it over. If `began` pressed a key, let go of it in both.
+
+## When two gestures want the same hand
+
+A pinch is part of many gestures. So that one movement does not do two things, a trigger *claims* what it
+uses, for example the index pinch of the right hand. When two bindings claim the same thing, one of them
+gets it: a binding in a mode further up wins, and within a mode the one with the higher priority. The other one is
+cancelled or does not start.
+
+The standard pointer claims the index and middle pinches of the right hand. For your own pinches, the left
+hand is free.
+
+## Used in
+
+- [Gesture triggers](/scripting/triggers/) lists all triggers and modifiers.
+- [Handlers and modes](/scripting/handlers-and-modes/) shows the phases and the event.

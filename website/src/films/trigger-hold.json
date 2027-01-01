@@ -1,0 +1,53 @@
+{
+	"title": "A short and a long pinch",
+	"of": "b1ecb75effc4bca3",
+	"recipe": "19372ea8f6ea2553",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Pinch quickly with your left thumb and middle finger"
+		},
+		{
+			"t": 2.32,
+			"who": "handos",
+			"text": "Presses Alt+Left"
+		},
+		{
+			"t": 3.4,
+			"who": "you",
+			"text": "Pinch the same way and hold it"
+		},
+		{
+			"t": 4.09,
+			"who": "handos",
+			"text": "Holds Ctrl down"
+		},
+		{
+			"t": 4.2,
+			"who": "you",
+			"text": "Click with your right hand"
+		},
+		{
+			"t": 4.99,
+			"who": "handos",
+			"text": "Clicks the left button"
+		},
+		{
+			"t": 5.89,
+			"who": "handos",
+			"text": "Lets go of Ctrl"
+		}
+	]
+}

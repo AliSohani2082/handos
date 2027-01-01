@@ -1,0 +1,24 @@
+{
+	"title": "A token for the tray",
+	"about": "Pick it up, carry it over and let go.",
+	"film": {"poster": 3.6, "shows": [{"t": 3.2, "say": "The tray turns green"}, {"t": 4.1, "say": "The token fades away"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Pinch the blue token"},
+		{"t": 2.4, "say": "Carry it to the tray"},
+		{"t": 4.0, "say": "Let go"}
+	],
+	"right": [
+		{"t": 0, "at": [0.45, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.6, "tip": [0.2156, 0.4167], "pose": "ready"},
+		{"t": 1.9},
+		{"t": 2.0, "tip": [0.2156, 0.4167], "pose": "pinch"},
+		{"t": 2.4},
+		{"t": 3.5, "tip": [0.478, 0.4167]},
+		{"t": 4.0},
+		{"t": 4.1, "tip": [0.478, 0.4167], "pose": "ready"},
+		{"t": 4.9, "at": [0.6, 0.75], "pose": "open"},
+		{"t": 5.5}
+	]
+}

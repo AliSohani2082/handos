@@ -282,6 +282,11 @@ impl Runtime {
     pub fn reconfigure(&mut self, limits: Limits, ceilings: Ceilings, allow_eval: bool) {
         self.limits = limits;
         self.allow_eval = allow_eval;
+        self.permit(ceilings);
+    }
+
+    /// What `permissions:` allows from now on.
+    pub fn permit(&self, ceilings: Ceilings) {
         *self.shared.ceilings.borrow_mut() = ceilings;
     }
 

@@ -1,0 +1,26 @@
+{
+	"title": "A flow in two steps",
+	"about": "A thumbs-up starts it, and a pinch with the left hand confirms.",
+	"film": {"expect": ["Wakes up", "Starts the flow “confirm”", "Logs: Pinch with your left hand to confirm", "Logs: Confirmed"]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Hold a thumbs-up"},
+		{"t": 2.4, "say": "Pinch with your left hand"}
+	],
+	"left": [
+		{"t": 2.0, "at": [0.3, 0.7], "size": 0.15, "pose": "ready"},
+		{"t": 3.0},
+		{"t": 3.1, "pose": "pinch"},
+		{"t": 3.3},
+		{"t": 3.4, "pose": "ready"},
+		{"t": 5}
+	],
+	"right": [
+		{"t": 0, "at": [0.65, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.2, "pose": "thumb_up"},
+		{"t": 2.1},
+		{"t": 2.5, "pose": "open"},
+		{"t": 5}
+	]
+}

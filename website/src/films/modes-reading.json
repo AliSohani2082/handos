@@ -1,0 +1,48 @@
+{
+	"title": "A mode for reading",
+	"of": "b93f32774940e7ae",
+	"recipe": "5fb556311c275f48",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Hold a peace sign to start reading"
+		},
+		{
+			"t": 1.66,
+			"who": "handos",
+			"text": "Enters the mode “reading”"
+		},
+		{
+			"t": 2.4,
+			"who": "you",
+			"text": "Swipe down"
+		},
+		{
+			"t": 3.22,
+			"who": "handos",
+			"text": "Presses Page Down"
+		},
+		{
+			"t": 4.4,
+			"who": "you",
+			"text": "Hold a peace sign to stop reading"
+		},
+		{
+			"t": 4.79,
+			"who": "handos",
+			"text": "Enters the mode “default”"
+		}
+	]
+}

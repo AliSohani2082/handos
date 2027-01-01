@@ -1,0 +1,18 @@
+{
+	"title": "A web request",
+	"of": "1d441469793aa153",
+	"recipe": "94c3b82607446b07",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Nothing: the script runs as soon as it is loaded"
+		},
+		{
+			"t": 0.7,
+			"who": "handos",
+			"text": "Logs: HTTP status 200"
+		}
+	]
+}

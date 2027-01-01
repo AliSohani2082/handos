@@ -219,6 +219,11 @@ pub enum TraceCommand {
         script: Option<PathBuf>,
         #[arg(long, default_value = "1920x1080")]
         size: String,
+        /// How high the desktop in the video is, in logical pixels. In a lower one everything that
+        /// scripts draw is larger, so that a small video stays readable.
+        #[arg(long, value_name = "HEIGHT", default_value_t = 1080,
+              value_parser = clap::value_parser!(u32).range(240..=4320))]
+        desktop: u32,
         #[arg(long, default_value_t = 60)]
         fps: u32,
         /// What is behind it: a colour such as #102030, a picture or a video.
@@ -230,5 +235,9 @@ pub enum TraceCommand {
         /// Write what the choreography tells the person to do under the picture.
         #[arg(long)]
         captions: bool,
+        /// Start awake. A recording always does; a choreography wakes handOs with a gesture,
+        /// which a script has to allow.
+        #[arg(long)]
+        awake: bool,
     },
 }

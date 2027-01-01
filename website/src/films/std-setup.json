@@ -1,0 +1,63 @@
+{
+	"title": "The standard library, for the left hand",
+	"of": "6a6acb13af30936a",
+	"recipe": "5fb4c05be1b5fc39",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your left palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Point with your left hand and pinch: a click"
+		},
+		{
+			"t": 2.09,
+			"who": "handos",
+			"text": "Clicks the left button"
+		},
+		{
+			"t": 2.6,
+			"who": "you",
+			"text": "Pinch, hold and move: drag"
+		},
+		{
+			"t": 3.46,
+			"who": "handos",
+			"text": "Drags with the left button"
+		},
+		{
+			"t": 4.8,
+			"who": "you",
+			"text": "Hold a peace sign, then pinch and draw"
+		},
+		{
+			"t": 5.32,
+			"who": "handos",
+			"text": "Enters the mode “draw”"
+		},
+		{
+			"t": 6.75,
+			"who": "handos",
+			"text": "A line follows the pinch"
+		},
+		{
+			"t": 8.2,
+			"who": "you",
+			"text": "Hold a peace sign to stop drawing"
+		},
+		{
+			"t": 8.86,
+			"who": "handos",
+			"text": "Enters the mode “default”"
+		}
+	]
+}

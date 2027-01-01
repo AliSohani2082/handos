@@ -17,8 +17,11 @@ const POINTER: &str = "input.pointer";
 const KEYBOARD: &str = "input.keyboard";
 /// The compositor answers questions at once, unless it hangs.
 const ANSWER_S: f32 = 5.0;
-/// Typing a long text takes a while: this much, and a little more for each character.
-const TYPE_S: f32 = 10.0;
+const PICTURE_S: f32 = 10.0;
+/// What needs the keyboard or the clipboard waits until everything before it is typed. The host
+/// answers all of it in the end, so this is only for a host that does not.
+const TURN_S: f32 = 600.0;
+/// Typing a long text takes a while.
 const TYPE_CHAR_S: f32 = 0.02;
 const MAX_TYPED: usize = 100_000;
 
@@ -149,7 +152,7 @@ pub(super) fn register(raw: &Raw) -> mlua::Result<()> {
             c.ctx.allow(c.package, capability)?;
         }
         if c.act(KEYBOARD, || "paste a picture".into())? == Act::Really {
-            wait_for(c, DesktopAction::InsertImage { image, at }, TYPE_S)?;
+            wait_for(c, DesktopAction::InsertImage { image, at }, TURN_S)?;
         } else {
             pretend(c)?;
         }
@@ -158,7 +161,7 @@ pub(super) fn register(raw: &Raw) -> mlua::Result<()> {
 
     raw.add("clipboard_get", "h.desktop.clipboard.get", |c, _| {
         c.ask("clipboard.read")?;
-        wait_for(c, DesktopAction::ClipboardGet, ANSWER_S)
+        wait_for(c, DesktopAction::ClipboardGet, TURN_S)
     })?;
     raw.add("clipboard_set", "h.desktop.clipboard.set", |c, a| {
         let clip = a.read(0, "value", "a string or an image", |value| match value {
@@ -168,7 +171,7 @@ pub(super) fn register(raw: &Raw) -> mlua::Result<()> {
         })?;
         let what = || "put something on the clipboard".to_owned();
         if c.act("clipboard.write", what)? == Act::Really {
-            wait_for(c, DesktopAction::ClipboardSet(clip), ANSWER_S)?;
+            wait_for(c, DesktopAction::ClipboardSet(clip), TURN_S)?;
         } else {
             pretend(c)?;
         }
@@ -209,7 +212,7 @@ pub(super) fn register(raw: &Raw) -> mlua::Result<()> {
         let output = o.string("output")?;
         o.finish()?;
         c.ask("screen.capture")?;
-        wait_for(c, DesktopAction::Screenshot { region, output }, TYPE_S)
+        wait_for(c, DesktopAction::Screenshot { region, output }, PICTURE_S)
     })?;
     raw.add("outputs", "h.desktop.outputs", |c, _| {
         let world = c.ctx.world.borrow();
@@ -337,7 +340,7 @@ fn typed(text: String) -> Result<String, ApiError> {
 }
 
 fn typing_time(text: &str) -> f32 {
-    TYPE_S + TYPE_CHAR_S * text.chars().count() as f32
+    TURN_S + TYPE_CHAR_S * text.chars().count() as f32
 }
 
 /// The beginning of a text, for a toast.

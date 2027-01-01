@@ -1,0 +1,43 @@
+{
+	"title": "A gesture for both hands",
+	"of": "ad0c6aa431550345",
+	"recipe": "c5f601ae3c1ed57e",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Hold a peace sign with your right hand only"
+		},
+		{
+			"t": 2.6,
+			"who": "you",
+			"text": "Now with both hands"
+		},
+		{
+			"t": 3.35,
+			"who": "handos",
+			"text": "A note says “Time for a break”"
+		},
+		{
+			"t": 4.6,
+			"who": "you",
+			"text": "Swipe to the left"
+		},
+		{
+			"t": 5.39,
+			"who": "handos",
+			"text": "Presses Alt+Tab"
+		}
+	]
+}
