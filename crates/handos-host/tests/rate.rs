@@ -53,6 +53,25 @@ fn a_palm_wakes_it_in_time() {
 }
 
 #[test]
+fn a_held_palm_stays_blocked_across_one_missing_idle_picture() {
+    let mut stage = Stage::new(STARTER);
+    stage.watch(PALM);
+    let now = stage.inline.now_us();
+    stage.inline.host.sleep(now, &mut stage.inline.desktop);
+    stage.inline.settle();
+    assert_eq!(stage.watch(PALM).last(), Some(&Rate::Idle));
+    let empty = r#"{"steps": [{"t": 0.01, "say": ""}]}"#;
+    assert_eq!(stage.watch(empty), [Rate::Idle]);
+    stage.watch(PALM);
+    assert_eq!(stage.mode(), "sleep");
+
+    // Taking the hand away long enough and showing it again really should wake.
+    stage.watch(r#"{"steps": [{"t": 1, "say": ""}]}"#);
+    stage.watch(PALM);
+    assert_eq!(stage.mode(), "default");
+}
+
+#[test]
 fn a_quick_way_to_wake_it_is_not_missed() {
     let mut stage = asleep(
         "local h, g = handos, handos.gesture

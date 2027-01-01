@@ -5,7 +5,8 @@ use handos_proto::{Hand, Handedness};
 use crate::{Landmarks, quality::MIN_PRESENCE};
 
 pub type Role = Handedness;
-const GRACE_US: u64 = 500_000;
+/// Keep the same hand identity across shorter absences, in microseconds.
+pub const GRACE_US: u64 = 500_000;
 const MIN_SCORE: f32 = 0.8;
 const CONFIRM_FRAMES: u8 = 3;
 /// Hands that cover less of each other than this are still told apart: held up close to the

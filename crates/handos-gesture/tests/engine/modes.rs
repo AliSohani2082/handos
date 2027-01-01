@@ -87,6 +87,34 @@ fn switch(r: &mut Rig, modes: &Modes) {
 }
 
 #[test]
+fn a_missed_idle_picture_is_not_a_new_wake_gesture() {
+    let mut r = Rig::new(200_000);
+    let modes = Modes::default();
+    switch(&mut r, &modes);
+    let palm = Trigger::primitive(Primitive::Pose {
+        hand: HandSel::Any,
+        is: Pose::Open,
+    });
+    r.listen(1, palm, Scope::Mode("sleep".into()), Owner::Host);
+    r.world.hands[1] = Some(synth_view(&SynthHand::open(RIGHT, [0.5; 2]), 1, 0));
+    r.right().extension = Some([0.9; 5]);
+    for _ in 0..3 {
+        assert!(r.tick().is_empty());
+    }
+    let palm = r.world.hands[1].take();
+    assert!(r.tick().is_empty());
+    r.world.hands[1] = palm;
+    for _ in 0..3 {
+        assert!(r.tick().is_empty(), "the palm never closed");
+    }
+    r.right().extension = Some([0.4; 5]);
+    r.tick();
+    r.right().extension = Some([0.9; 5]);
+    r.tick();
+    assert_eq!(r.tick(), [(1, Began)]);
+}
+
+#[test]
 fn an_open_palm_that_wavers_after_falling_asleep_does_not_wake() {
     for dt in STEPS {
         let mut r = Rig::new(dt);
