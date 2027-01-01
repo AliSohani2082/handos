@@ -29,6 +29,9 @@ impl Default for Limits {
     }
 }
 
+/// What a turn gets on top once it seems to be over its limit, in nanoseconds.
+const EXTRA_NS: u64 = 5_000_000;
+
 /// Processor time this thread has used, in nanoseconds. Not wall time: on a busy machine a
 /// harmless turn may be paused for longer than any budget.
 fn cpu_ns() -> u64 {
@@ -43,6 +46,8 @@ pub(crate) struct TurnClock {
     limit: Cell<u64>,
     checks: Cell<u32>,
     armed: Cell<bool>,
+    /// The time at which a turn that seems to be over its limit is stopped, if it still runs then.
+    last_call: Cell<Option<u64>>,
     expired: Cell<bool>,
 }
 
@@ -51,6 +56,7 @@ impl TurnClock {
         self.started.set(cpu_ns());
         self.limit.set((limit_ms.max(0.0) * 1e6) as u64);
         self.checks.set(0);
+        self.last_call.set(None);
         self.expired.set(false);
         self.armed.set(true);
     }
@@ -88,10 +94,26 @@ impl TurnClock {
         let checks = self.checks.get().wrapping_add(1);
         self.checks.set(checks);
         if checks % 64 == 0 {
-            self.expired
-                .set(cpu_ns().saturating_sub(self.started.get()) > self.limit.get());
+            let used = cpu_ns().saturating_sub(self.started.get());
+            self.expired.set(self.too_long(used));
         }
         self.expired.get()
+    }
+
+    /// Whether to stop a turn that has used this much. Being over the limit once proves nothing:
+    /// the clock of a virtual computer goes on while its host lets it wait, now and then for longer
+    /// than the limit. A script that really runs away is still at it a little later.
+    fn too_long(&self, used: u64) -> bool {
+        if used <= self.limit.get() {
+            return false;
+        }
+        match self.last_call.get() {
+            Some(end) => used > end,
+            None => {
+                self.last_call.set(Some(used + EXTRA_NS));
+                false
+            }
+        }
     }
 }
 
@@ -227,6 +249,21 @@ mod tests {
         // Values belong to the VM; keep it alive while the test looks at them.
         std::mem::forget(lua);
         result
+    }
+
+    #[test]
+    fn a_pause_of_the_computer_does_not_stop_a_turn() {
+        let clock = TurnClock::default();
+        clock.begin(20.0);
+        assert!(!clock.too_long(1_000_000));
+        // 70 ms at once: nobody can tell whether the script did that.
+        assert!(!clock.too_long(71_000_000));
+        assert!(!clock.too_long(71_000_000 + EXTRA_NS));
+        // It is still running after that, so it was the script.
+        assert!(clock.too_long(71_000_001 + EXTRA_NS));
+        // The next turn begins afresh.
+        clock.begin(20.0);
+        assert!(!clock.too_long(71_000_000));
     }
 
     #[test]

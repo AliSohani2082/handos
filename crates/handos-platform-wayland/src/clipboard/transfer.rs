@@ -22,6 +22,8 @@ const LIMIT: usize = 64 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(3);
 /// For all formats together: a paste waits for them.
 const KEEP: Duration = Duration::from_millis(700);
+/// For each one after that, which is enough if it is already there.
+const LAST_LOOK: Duration = Duration::from_millis(2);
 pub(super) const TEXT: &[&str] = &["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
 pub(super) const PNG: &str = "image/png";
 const JPEG: &str = "image/jpeg";
@@ -83,6 +85,7 @@ pub(super) fn keep(unread: Vec<Unread>) -> Vec<Format> {
     let mut left = LIMIT;
     let mut kept = Vec::new();
     for (mime, file) in unread {
+        let end = end.max(Instant::now() + LAST_LOOK);
         if let Ok(bytes) = read(file, end, left) {
             left -= bytes.len();
             kept.push((mime, bytes));
@@ -213,15 +216,20 @@ mod tests {
     }
 
     #[test]
-    fn a_format_that_never_comes_does_not_cost_those_before_it() {
+    fn a_format_that_never_comes_does_not_cost_the_others() {
         let (silent, _writer) = rustix::pipe::pipe().unwrap();
         let unread = [
             ("text/html".to_owned(), pipe_of(b"<b>hi</b>")),
-            ("image/png".to_owned(), silent.into()),
+            ("text/plain".to_owned(), silent.into()),
+            ("text/markdown".to_owned(), pipe_of(b"**hi**")),
         ];
         let start = Instant::now();
         let kept = keep(unread.into());
-        assert_eq!(kept, [("text/html".to_owned(), b"<b>hi</b>".to_vec())]);
+        let expected = [
+            ("text/html".to_owned(), b"<b>hi</b>".to_vec()),
+            ("text/markdown".to_owned(), b"**hi**".to_vec()),
+        ];
+        assert_eq!(kept, expected);
         assert!(start.elapsed() < Duration::from_secs(1));
     }
 }
