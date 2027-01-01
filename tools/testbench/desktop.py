@@ -22,7 +22,6 @@ from threading import Thread
 BENCH = Path(__file__).resolve().parent
 HOME = Path.home()
 RUN = Path("/tmp/run")
-TRACKER = BENCH.parent.parent / "trackers/mediapipe-py"
 TOPICS = ["mode.changed", "script.log", "script.error", "process.started", "process.ended"]
 SLOW = 90  # seconds that something may take to start on a busy machine
 SETTLE = 1.5  # seconds after the last picture for what is still under way
@@ -170,8 +169,7 @@ def configure(scene: Path, film: Path | None):
         name: {"command": ["python3", str(BENCH / "answers.py"), str(scene), name]} for name in names
     }}
     if film:
-        python = TRACKER / ".venv/bin/python"
-        settings["tracker"] = {"command": [str(python), "-m", "handos_tracker_mp"], "camera": str(film)}
+        settings["tracker"] = {"camera": str(film)}
     (folder / "handos.yaml").write_text(json.dumps(settings))  # JSON is YAML, too
     if script := about.get("script"):
         shutil.copy(scene.parent / script, folder / "init.luau")

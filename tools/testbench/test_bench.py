@@ -133,8 +133,21 @@ stack traceback: ERROR handos: not a line of its own
 """)
         self.assertEqual(bench.complaints(log), ["handOs: tracker exited", "handOs: the script thread died again=false"])
 
+    def test_hands_are_looked_for_once_with_every_tracker(self):
+        film = self.takes / "take.webm"
+        film.touch()
+        trackers = [self.takes / "one", self.takes / "other"]
+        for tracker in trackers:
+            tracker.write_text("#!/bin/sh\necho once >> \"$2.runs\"\necho '{\"pictures\": 3, \"with_hands\": 2}'\n")
+            tracker.chmod(0o700)
+        for tracker in [trackers[0], trackers[0], trackers[1]]:
+            trace, hands = bench.find_hands(film, tracker)
+            self.assertEqual((trace.name, hands["with_hands"]), ("take.htrace", 2))
+        self.assertEqual(len((self.takes / "take.webm.runs").read_text().split()), 2)
+
     def test_a_film_that_nobody_can_read_leaves_the_other_scenes_alone(self):
-        ran = bench.Bench(Namespace(handos=Path("handos"), size="1920x1080", desktops=[], live=False, takes=self.takes))
+        ran = bench.Bench(Namespace(handos=Path("handos"), tracker=Path("handos-tracker"), size="1920x1080",
+                                    desktops=[], live=False, takes=self.takes))
         with mock.patch.object(bench, "find_hands", side_effect=bench.Broken("cannot read the film")):
             result = ran.test(bench.SCENARIOS / "pointer.json", Path("20261231-080000.webm"))
         self.assertEqual([run["faults"] for run in result["runs"]], [["cannot read the film"]])

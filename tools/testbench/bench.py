@@ -5,7 +5,7 @@ A take from tools/recorder goes the whole way: the tracker finds the hands in th
 the scene's script on XFCE and on a Wayland desktop, each in a container, and a window there writes
 down which clicks and keys arrive. The report puts that beside what the scene should do.
 
-It needs cargo, uv, ffmpeg and Docker; without Docker there is only a run without a desktop."""
+It needs cargo, ffmpeg and Docker; without Docker there is only a run without a desktop."""
 
 import argparse
 import fcntl
@@ -26,7 +26,6 @@ import report
 BENCH = Path(__file__).resolve().parent
 REPOSITORY = BENCH.parent.parent
 SCENARIOS = REPOSITORY / "scenarios"
-TRACKER = REPOSITORY / "trackers/mediapipe-py"
 IMAGE = "handos-testbench"
 DESKTOPS = {"xfce": "XFCE (X11)", "labwc": "labwc (Wayland)"}
 FILMS = (".webm", ".mp4")
@@ -56,14 +55,16 @@ def newest(folder: Path) -> Path | None:
     return max(takes, key=lambda film: film.stem, default=None)
 
 
-def find_hands(film: Path) -> tuple[Path, dict]:
+def find_hands(film: Path, tracker: Path) -> tuple[Path, dict]:
     """The hands in a film, as a trace beside it, and how many pictures have some. Done once."""
     trace, about = film.with_suffix(".htrace"), film.with_suffix(".hands")
-    code = max(file.stat().st_mtime for file in (TRACKER / "src").rglob("*.py"))
-    if not about.exists() or about.stat().st_mtime < max(code, film.stat().st_mtime):
-        said = run("uv", "run", "--quiet", "--project", TRACKER, "handos-tracker-mp", "--film", film, "--trace", trace)
-        about.write_text(said.splitlines()[-1])
-    return trace, json.loads(about.read_text())
+    known = json.loads(about.read_text()) if about.exists() else {}
+    changed = max(file.stat().st_mtime for file in (film, tracker))
+    if known.get("tracker") != str(tracker) or about.stat().st_mtime < changed:
+        said = run(tracker, "--film", film, "--trace", trace)
+        known = {"tracker": str(tracker), **json.loads(said.splitlines()[-1])}
+        about.write_text(json.dumps(known))
+    return trace, known
 
 
 def complaints(log: Path) -> list[str]:
@@ -89,6 +90,7 @@ def alone(results: Path):
 class Bench:
     def __init__(self, args):
         self.handos = args.handos
+        self.tracker = args.tracker
         self.size = args.size
         self.desktops = args.desktops
         self.live = args.live
@@ -108,7 +110,7 @@ class Bench:
         if film:
             say("   the tracker looks for hands …")
             try:
-                trace, result["hands"] = find_hands(film)
+                trace, result["hands"] = find_hands(film, self.tracker)
             except Broken as error:
                 result["runs"].append({"name": "tracker", "title": "The tracker", "pairs": [], "faults": [str(error)]})
         if not result["runs"]:
@@ -187,14 +189,13 @@ class Bench:
 
     def mounts(self, work: Path) -> list:
         """Everything under test, at the place where it is here."""
-        folders = {REPOSITORY: REPOSITORY, work: work}
+        places = {REPOSITORY: REPOSITORY, work: work, self.handos: "/usr/local/bin/handos"}
         if self.live:
-            python = (TRACKER / ".venv/bin/python").resolve().parents[2]
             data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-            folders |= {python: python, data / "handos/models": "/home/hand/.local/share/handos/models"}
-        read_only = [f"{here}:{there}:{'rw' if here == work else 'ro'}" for here, there in folders.items()]
-        read_only.append(f"{self.handos.resolve()}:/usr/local/bin/handos:ro")
-        return [part for mount in read_only for part in ("-v", mount)]
+            places |= {self.tracker: "/usr/local/bin/handos-tracker",
+                       data / "handos/models": "/home/hand/.local/share/handos/models"}
+        mounts = [f"{here.resolve()}:{there}:{'rw' if here == work else 'ro'}" for here, there in places.items()]
+        return [part for mount in mounts for part in ("-v", mount)]
 
 
 def compose(screen: Path, start: float, film: Path | None, out: Path):
@@ -234,12 +235,16 @@ def main():
     parser.add_argument("--takes", type=Path, default=REPOSITORY / "recordings", metavar="FOLDER",
                         help="where the recorder keeps the films (default: %(default)s)")
     parser.add_argument("--handos", type=Path, metavar="PROGRAM", help="test this one instead of building it")
+    parser.add_argument("--tracker", type=Path, metavar="PROGRAM",
+                        help="find the hands with this one instead of building it")
     args = parser.parse_args()
     if unknown := set(args.scene) - set(scenes):
         parser.error(f"there is no scene {', '.join(sorted(unknown))}, only {', '.join(scenes)}")
+    if gone := [program for program in (args.handos, args.tracker) if program and not program.is_file()]:
+        parser.error(f"there is no program {gone[0]}")
     args.takes = args.takes.resolve()
-    # Where the installers of uv and cargo put them. A shell that is not a login shell looks elsewhere.
-    os.environ["PATH"] += "".join(f":{Path.home() / folder}" for folder in (".local/bin", ".cargo/bin"))
+    # Where the installer puts cargo. A shell that is not a login shell looks elsewhere.
+    os.environ["PATH"] += f":{Path.home() / '.cargo/bin'}"
     if not args.desktop and not shutil.which("docker"):
         say("There is no Docker, so no desktop is tested.")
         args.desktop = "none"
@@ -252,10 +257,12 @@ def main():
     if not chosen:
         raise SystemExit("there are no recordings yet: make some with tools/recorder, or try --rehearse")
     try:
-        if not args.handos:
+        programs = {"handos": args.handos, "handos-tracker": args.tracker}
+        if missing := [f"--package={name}" for name, given in programs.items() if not given]:
             say("Building handOs …")
-            run("cargo", "build", "--release", "-p", "handos", cwd=REPOSITORY)
-            args.handos = REPOSITORY / "target/release/handos"
+            run("cargo", "build", "--release", *missing, cwd=REPOSITORY)
+        args.handos = args.handos or REPOSITORY / "target/release/handos"
+        args.tracker = args.tracker or REPOSITORY / "target/release/handos-tracker"
         if args.desktops:
             say("Building the desktops …")
             run("docker", "build", "-q", "-t", IMAGE, BENCH)
