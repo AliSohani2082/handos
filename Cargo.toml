@@ -50,6 +50,10 @@ expect_used = "warn"
 # Pictures drawn pixel by pixel take a second each without it.
 opt-level = 3
 
+[profile.dev.package.handos-tracker]
+# It could not follow a hand without it.
+opt-level = 3
+
 [profile.release]
 # Integer overflow panics with a location instead of silently wrapping (matches debug builds).
 overflow-checks = true
