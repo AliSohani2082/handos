@@ -1,6 +1,7 @@
 """python3 -m unittest discover tools/testbench"""
 
 import json
+import os
 import tempfile
 import unittest
 from argparse import Namespace
@@ -138,12 +139,42 @@ stack traceback: ERROR handos: not a line of its own
         film.touch()
         trackers = [self.takes / "one", self.takes / "other"]
         for tracker in trackers:
-            tracker.write_text("#!/bin/sh\necho once >> \"$2.runs\"\necho '{\"pictures\": 3, \"with_hands\": 2}'\n")
+            tracker.write_text("#!/bin/sh\ntouch \"$4\"\necho once >> \"$2.runs\"\necho '{\"pictures\": 3, \"with_hands\": 2}'\n")
             tracker.chmod(0o700)
         for tracker in [trackers[0], trackers[0], trackers[1]]:
             trace, hands = bench.find_hands(film, tracker)
             self.assertEqual((trace.name, hands["with_hands"]), ("take.htrace", 2))
         self.assertEqual(len((self.takes / "take.webm.runs").read_text().split()), 2)
+
+    def test_local_programs_do_not_depend_on_path(self):
+        ran = bench.Bench(Namespace(handos=Path("./handos"), tracker=Path("./local-tracker"), size="640x480",
+                                    desktops=[], live=False, takes=self.takes))
+        self.assertEqual(ran.tracker, Path.cwd() / "local-tracker")
+        self.assertEqual(ran.handos, Path.cwd() / "handos")
+
+    def test_python_sources_invalidate_the_trace_and_live_runs_get_the_interpreter(self):
+        launcher = self.takes / ".venv/bin/handos-tracker-mp"
+        launcher.parent.mkdir(parents=True)
+        launcher.touch()
+        source = self.takes / "src/package/tracker.py"
+        source.parent.mkdir(parents=True)
+        source.touch()
+        runtime = self.takes / "uv/python/3.14"
+        launcher.with_name("python").symlink_to(runtime / "bin/python3.14")
+        film = self.takes / "take.webm"
+        film.touch()
+        with mock.patch.object(bench, "PYTHON_TRACKER", launcher), mock.patch.object(bench, "run", return_value="{}") as run:
+            trace, _ = bench.find_hands(film, launcher)
+            trace.touch()
+            bench.find_hands(film, launcher)
+            self.assertEqual(run.call_count, 1)
+            changed = film.with_suffix(".hands").stat().st_mtime_ns + 1_000_000_000
+            os.utime(source, ns=(changed, changed))
+            bench.find_hands(film, launcher)
+            self.assertEqual(run.call_count, 2)
+            ran = bench.Bench(Namespace(handos=Path("handos"), tracker=launcher, size="640x480",
+                                        desktops=[], live=True, takes=self.takes))
+            self.assertIn(f"{runtime}:{runtime}:ro", ran.mounts(self.takes))
 
     def test_a_film_that_nobody_can_read_leaves_the_other_scenes_alone(self):
         ran = bench.Bench(Namespace(handos=Path("handos"), tracker=Path("handos-tracker"), size="1920x1080",

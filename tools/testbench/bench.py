@@ -25,6 +25,7 @@ import report
 
 BENCH = Path(__file__).resolve().parent
 REPOSITORY = BENCH.parent.parent
+PYTHON_TRACKER = REPOSITORY / "trackers/mediapipe-py/.venv/bin/handos-tracker-mp"
 SCENARIOS = REPOSITORY / "scenarios"
 IMAGE = "handos-testbench"
 DESKTOPS = {"xfce": "XFCE (X11)", "labwc": "labwc (Wayland)"}
@@ -59,8 +60,11 @@ def find_hands(film: Path, tracker: Path) -> tuple[Path, dict]:
     """The hands in a film, as a trace beside it, and how many pictures have some. Done once."""
     trace, about = film.with_suffix(".htrace"), film.with_suffix(".hands")
     known = json.loads(about.read_text()) if about.exists() else {}
-    changed = max(file.stat().st_mtime for file in (film, tracker))
-    if known.get("tracker") != str(tracker) or about.stat().st_mtime < changed:
+    sources = [film, tracker]
+    if tracker.resolve() == PYTHON_TRACKER.resolve():
+        sources.extend((PYTHON_TRACKER.parents[2] / "src").rglob("*.py"))
+    changed = max(file.stat().st_mtime_ns for file in sources)
+    if not trace.is_file() or known.get("tracker") != str(tracker) or about.stat().st_mtime_ns < changed:
         said = run(tracker, "--film", film, "--trace", trace)
         known = {"tracker": str(tracker), **json.loads(said.splitlines()[-1])}
         about.write_text(json.dumps(known))
@@ -89,8 +93,8 @@ def alone(results: Path):
 
 class Bench:
     def __init__(self, args):
-        self.handos = args.handos
-        self.tracker = args.tracker
+        self.handos = args.handos.absolute()
+        self.tracker = args.tracker.absolute()
         self.size = args.size
         self.desktops = args.desktops
         self.live = args.live
@@ -194,6 +198,13 @@ class Bench:
             data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
             places |= {self.tracker: "/usr/local/bin/handos-tracker",
                        data / "handos/models": "/home/hand/.local/share/handos/models"}
+            if self.tracker.resolve() == PYTHON_TRACKER.resolve():
+                # The launcher's shebang points into the repo, but uv's interpreter lives outside it.
+                python = PYTHON_TRACKER.with_name("python")
+                if python.is_symlink():
+                    runtime = (python.parent / python.readlink()).parents[1]
+                    if runtime not in (Path("/"), Path("/usr"), Path("/usr/local")):
+                        places[runtime] = runtime
         mounts = [f"{here.resolve()}:{there}:{'rw' if here == work else 'ro'}" for here, there in places.items()]
         return [part for mount in mounts for part in ("-v", mount)]
 
