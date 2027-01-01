@@ -1,0 +1,38 @@
+---
+// The title of a page, with the section it belongs to above it and what can be done with it beside it.
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+import PageActions from './PageActions.astro';
+
+const { sidebar, id, entry } = Astro.locals.starlightRoute;
+const section = sidebar.find(
+	(group) => group.type === 'group' && group.entries.some((page) => page.type === 'link' && page.isCurrent),
+);
+---
+
+{/* Search offers the sections as filters. */}
+{section && <p class="section" data-pagefind-filter="Section" data-pagefind-ignore>{section.label}</p>}
+<div class="title">
+	<Default />
+	{id !== '404' && <PageActions id={id} title={entry.data.title} />}
+</div>
+
+<style>
+	.section {
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		color: var(--sl-color-text-accent);
+	}
+	.title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.section + .title {
+		margin-top: 0.25rem;
+	}
+	.section + .title :global(h1) {
+		margin-top: 0;
+	}
+</style>

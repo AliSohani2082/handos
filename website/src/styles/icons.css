@@ -1,0 +1,75 @@
+/* The icons of the pages (src/components/PageIcon.astro). An icon moves once when its link is pointed
+   at or focused, and when its page opens. */
+.page-icon {
+	flex-shrink: 0;
+	width: 1.15em;
+	height: 1.15em;
+	overflow: visible;
+}
+
+.page-icon [data-move] {
+	transform-box: view-box;
+	transform-origin: var(--around);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:is(a:hover, a:focus-visible, a[aria-current='page']) > .page-icon [data-move] {
+		animation: var(--move) 0.7s ease-in-out calc(var(--step, 0) * 0.1s) backwards;
+	}
+}
+
+.page-icon [data-move='back'] { --move: icon-back; }
+.page-icon [data-move='beat'] { --move: icon-beat; }
+.page-icon [data-move='draw'] { --move: icon-draw; }
+.page-icon [data-move='drop'] { --move: icon-drop; }
+.page-icon [data-move='flash'] { --move: icon-flash; }
+.page-icon [data-move='left'] { --move: icon-left; }
+.page-icon [data-move='lift'] { --move: icon-lift; }
+.page-icon [data-move='pop'] { --move: icon-pop; }
+.page-icon [data-move='right'] { --move: icon-right; }
+.page-icon [data-move='swing'] { --move: icon-swing; }
+.page-icon [data-move='turn'] { --move: icon-turn; }
+.page-icon [data-move='wave'] { --move: icon-wave; }
+
+@keyframes icon-back {
+	to { transform: rotate(-360deg); }
+}
+@keyframes icon-beat {
+	30% { transform: scale(0.8); }
+	65% { transform: scale(1.12); }
+}
+@keyframes icon-draw {
+	from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+	to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+@keyframes icon-drop {
+	from { opacity: 0; transform: translateY(-5px); }
+	60% { opacity: 1; transform: translateY(1.5px); }
+}
+@keyframes icon-flash {
+	40% { opacity: 0.1; }
+}
+@keyframes icon-left {
+	50% { transform: translateX(-2.5px); }
+}
+@keyframes icon-lift {
+	45% { transform: translateY(-2.5px); }
+}
+@keyframes icon-pop {
+	from { transform: scale(0); }
+	65% { transform: scale(1.2); }
+}
+@keyframes icon-right {
+	50% { transform: translateX(2.5px); }
+}
+@keyframes icon-swing {
+	25% { transform: rotate(-22deg); }
+	60% { transform: rotate(16deg); }
+}
+@keyframes icon-turn {
+	to { transform: rotate(360deg); }
+}
+@keyframes icon-wave {
+	20%, 60% { transform: rotate(-14deg); }
+	40%, 80% { transform: rotate(12deg); }
+}

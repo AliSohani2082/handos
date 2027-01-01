@@ -1,0 +1,128 @@
+---
+// Starlight's sidebar, with an icon beside every page. Starlight has no place for one, so the list
+// is written out here; its two helpers keep the open groups and the scroll position between pages.
+import SidebarPersister from '@astrojs/starlight/components/SidebarPersister.astro';
+import SidebarRestorePoint from '@astrojs/starlight/components/SidebarRestorePoint.astro';
+import { Icon } from '@astrojs/starlight/components';
+import MobileMenuFooter from 'virtual:starlight/components/MobileMenuFooter';
+import PageIcon from './PageIcon.astro';
+
+const { sidebar } = Astro.locals.starlightRoute;
+---
+
+<SidebarPersister>
+	<ul class="groups">
+		{
+			sidebar.map((group) => {
+				if (group.type !== 'group') throw new Error(`"${group.label}" stands outside the groups of the sidebar`);
+				return (
+					<li>
+						<details open>
+							<summary>
+								<span>{group.label}</span>
+								<Icon name="right-caret" class="caret" size="1.25rem" />
+							</summary>
+							<SidebarRestorePoint />
+							<ul class="pages">
+								{group.entries.map((page) => {
+									if (page.type !== 'link') throw new Error(`"${page.label}" is a group in a group of the sidebar`);
+									return (
+										<li>
+											<a href={page.href} aria-current={page.isCurrent ? 'page' : undefined}>
+												<PageIcon page={page.href.replace(/^\/|\/$/g, '')} />
+												<span>{page.label}</span>
+											</a>
+										</li>
+									);
+								})}
+							</ul>
+						</details>
+					</li>
+				);
+			})
+		}
+	</ul>
+</SidebarPersister>
+
+<div class="md:sl-hidden"><MobileMenuFooter /></div>
+
+<style>
+	ul {
+		list-style: none;
+		padding: 0;
+	}
+
+	.groups > li + li {
+		margin-top: 0.75rem;
+	}
+
+	summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0.2em 0.5rem;
+		font-size: var(--sl-text-lg);
+		font-weight: 600;
+		line-height: 1.4;
+		color: var(--sl-color-white);
+		cursor: pointer;
+		user-select: none;
+	}
+	summary::marker,
+	summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.caret {
+		flex-shrink: 0;
+		transition: transform 0.2s ease-in-out;
+	}
+	[open] > summary .caret {
+		transform: rotateZ(90deg);
+	}
+
+	a {
+		display: flex;
+		gap: 0.6em;
+		padding: 0.35em 0.5rem;
+		border-radius: 0.25rem;
+		line-height: 1.4;
+		overflow-wrap: anywhere;
+		text-decoration: none;
+		color: var(--sl-color-gray-2);
+	}
+	a:hover,
+	a:focus {
+		color: var(--sl-color-white);
+	}
+	/* The icon stands in the middle of the first line. */
+	a > :global(.page-icon) {
+		margin-top: 0.125em;
+		color: var(--sl-color-gray-3);
+	}
+	a:is(:hover, :focus) > :global(.page-icon) {
+		color: var(--sl-color-text-accent);
+	}
+
+	[aria-current='page'],
+	[aria-current='page']:is(:hover, :focus) {
+		font-weight: 600;
+		color: var(--sl-color-text-invert);
+		background-color: var(--sl-color-text-accent);
+	}
+	a[aria-current='page'] > :global(.page-icon) {
+		color: inherit;
+	}
+
+	@media (min-width: 50rem) {
+		.groups > li + li {
+			margin-top: 0.5rem;
+		}
+		summary {
+			font-size: var(--sl-text-base);
+		}
+		a {
+			font-size: var(--sl-text-sm);
+		}
+	}
+</style>

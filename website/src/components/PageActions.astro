@@ -1,0 +1,188 @@
+---
+// Copy the page, read it as Markdown, or go on about it in a chat. src/scripts/page-actions.ts does
+// the work; without it, only the links to the Markdown are shown.
+import { Check, ChevronDown, Copy, FileStack, FileText, MessageCircle, type IconNode } from 'lucide';
+import { markdownPath } from '../lib/markdown';
+
+interface Props {
+	id: string;
+	title: string;
+}
+
+const { id, title } = Astro.props;
+const markdown = markdownPath(id);
+const chats = [
+	{ name: 'Claude', href: 'https://claude.ai/new?q=' },
+	{ name: 'ChatGPT', href: 'https://chatgpt.com/?q=' },
+	{ name: 'Perplexity', href: 'https://www.perplexity.ai/search?q=' },
+	{ name: 'T3 Chat', href: 'https://t3.chat/new?q=' },
+];
+const icons: Record<string, IconNode> = { Check, ChevronDown, Copy, FileStack, FileText, MessageCircle };
+const draw = (name: string) =>
+	`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[
+		name
+	]
+		.map(([tag, attributes]) => `<${tag} ${Object.entries(attributes).map(([k, v]) => `${k}="${v}"`).join(' ')}/>`)
+		.join('')}</svg>`;
+---
+
+<page-actions class="print:hidden" data-markdown={markdown} data-title={title} data-pagefind-ignore="all">
+	<button class="copy" type="button" hidden>
+		<Fragment set:html={draw('Copy')} /><Fragment set:html={draw('Check')} />
+		<span>Copy page</span>
+	</button>
+	<details>
+		<summary aria-label="More to do with this page" title="More to do with this page">
+			<Fragment set:html={draw('ChevronDown')} />
+		</summary>
+		<ul>
+			<li>
+				<a href={markdown}>
+					<Fragment set:html={draw('FileText')} />
+					<span>View as Markdown<small>This page as plain text</small></span>
+				</a>
+			</li>
+			<li>
+				<a href="/llms-full.txt">
+					<Fragment set:html={draw('FileStack')} />
+					<span>View all pages as Markdown<small>The whole documentation in one file</small></span>
+				</a>
+			</li>
+			{
+				chats.map(({ name, href }) => (
+					<li hidden>
+						<a data-chat={href} href={href} target="_blank" rel="noopener noreferrer">
+							<Fragment set:html={draw('MessageCircle')} />
+							<span>
+								Open in {name}
+								<small>Ask {name} about this page</small>
+							</span>
+						</a>
+					</li>
+				))
+			}
+			<li class="paste" hidden>
+				A chat cannot open this address, so the page is copied for you. Paste it there.
+			</li>
+		</ul>
+	</details>
+	<span class="sr-only" role="status"></span>
+</page-actions>
+
+<script>
+	import '../scripts/page-actions';
+</script>
+
+<style>
+	page-actions {
+		position: relative;
+		display: flex;
+		flex-shrink: 0;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.5rem;
+		font-size: var(--sl-text-sm);
+		line-height: 1.4;
+	}
+	page-actions :global(svg) {
+		flex-shrink: 0;
+		width: 1.15em;
+		height: 1.15em;
+	}
+
+	.copy,
+	summary {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.4rem 0.75rem;
+		border: 0;
+		background: transparent;
+		color: var(--sl-color-gray-2);
+		cursor: pointer;
+	}
+	summary {
+		padding-inline: 0.5rem;
+		height: 100%;
+		list-style: none;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	.copy:not([hidden]) + details {
+		border-inline-start: 1px solid var(--sl-color-gray-5);
+	}
+	:is(.copy, summary):hover {
+		color: var(--sl-color-white);
+		background: var(--sl-color-gray-6);
+	}
+	.copy:hover {
+		border-radius: 0.45rem 0 0 0.45rem;
+	}
+	summary:hover {
+		border-radius: 0 0.45rem 0.45rem 0;
+	}
+	[open] > summary :global(svg) {
+		transform: rotate(180deg);
+	}
+
+	/* The tick stands in for the two sheets once the page is copied. */
+	.copy > :global(svg:nth-child(2)),
+	.copy[data-copied] > :global(svg:nth-child(1)) {
+		display: none;
+	}
+	.copy[data-copied] > :global(svg:nth-child(2)) {
+		display: block;
+		color: var(--sl-color-green);
+	}
+
+	ul {
+		position: absolute;
+		z-index: 2;
+		inset-block-start: calc(100% + 0.4rem);
+		inset-inline-start: 0;
+		width: min(19rem, calc(100vw - 2rem));
+		margin: 0;
+		padding: 0.35rem;
+		list-style: none;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.5rem;
+		background: var(--sl-color-black);
+		box-shadow: var(--sl-shadow-lg);
+	}
+	a {
+		display: flex;
+		gap: 0.75rem;
+		padding: 0.45rem 0.6rem;
+		border-radius: 0.3rem;
+		text-decoration: none;
+		color: var(--sl-color-white);
+	}
+	a > :global(svg) {
+		margin-top: 0.15em;
+		color: var(--sl-color-gray-3);
+	}
+	a:is(:hover, :focus-visible) {
+		background: var(--sl-color-gray-6);
+	}
+	small {
+		display: block;
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+	}
+	.paste {
+		margin-top: 0.35rem;
+		padding: 0.5rem 0.6rem 0.25rem;
+		border-top: 1px solid var(--sl-color-gray-5);
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+	}
+
+	@media (min-width: 50rem) {
+		page-actions {
+			margin-inline-start: auto;
+		}
+		ul {
+			inset-inline: auto 0;
+		}
+	}
+</style>
