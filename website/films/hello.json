@@ -1,0 +1,25 @@
+{
+	"title": "A note at a peace sign",
+	"about": "A peace sign hangs up a note, which is then carried away.",
+	"film": {"expect": ["Wakes up"], "shows": [{"t": 1.65, "say": "A note says “hello”"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Make a peace sign and hold it"},
+		{"t": 2.6, "say": "Pinch the note and carry it"}
+	],
+	"right": [
+		{"t": 0, "at": [0.5, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.2, "pose": "peace"},
+		{"t": 2.1},
+		{"t": 2.7, "tip": [0.479, 0.49], "pose": "ready"},
+		{"t": 3.0},
+		{"t": 3.1, "tip": [0.479, 0.49], "pose": "pinch"},
+		{"t": 3.5},
+		{"t": 4.3, "tip": [0.72, 0.35]},
+		{"t": 4.6},
+		{"t": 4.7, "tip": [0.72, 0.35], "pose": "ready"},
+		{"t": 5.4, "at": [0.45, 0.7], "pose": "open"},
+		{"t": 6.2}
+	]
+}

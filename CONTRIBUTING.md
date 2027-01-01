@@ -85,8 +85,12 @@ cd website
 npm ci
 npm run dev              # read it while you write
 npm run check-snippets   # loads the examples with ../target/debug/handos
+npm run films            # films the examples you changed; needs ffmpeg with libass
 npm run build            # also finds broken links
 ```
+
+Beside every script in the pages a film shows what it does. The site does not build
+when a script and its film differ, so commit the new film with the script.
 
 Every change arrives by pull request. Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org/).

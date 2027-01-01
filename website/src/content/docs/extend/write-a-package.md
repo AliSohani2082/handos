@@ -27,6 +27,7 @@ gestures: []
 
 Save this as `init.luau`.
 
+:::example{film="package-count"}
 ```luau
 local h = handos
 
@@ -37,6 +38,7 @@ h.on_ready(function()
     h.log.info("Package starts: " .. tostring(count))
 end)
 ```
+:::
 
 `h.store` keeps up to 1 MiB of JSON-compatible data per package across starts. Each package has its own keys. Read or write it from a handler such as `h.on_ready`.
 
@@ -44,6 +46,7 @@ end)
 
 When the package grows, move the formatting into `modules/label.luau`.
 
+:::example{film="package-module"}
 ```luau title="modules/label.luau"
 return function(count: number): string
     return "Package starts: " .. tostring(count)
@@ -56,6 +59,7 @@ Replace the call to `h.log.info` inside the handler with these lines.
 local label = require("label") :: any
 h.log.info(label(count))
 ```
+:::
 
 `require("label")` loads `modules/label.luau` from this package. The `:: any` is for the type checker. Without it, `handos check` reports `Unknown require` when `luau-lsp` is installed, although the script runs.
 
@@ -79,6 +83,7 @@ The manifest rejects unknown fields. Save it, the entry script and each module a
 
 Declare the capabilities you need in `package.yaml`. The user chooses which to grant. Use `h.can` for optional features and `pcall` when you also need to catch failures during the action.
 
+:::example{film="package-grant"}
 ```luau
 local h = handos
 
@@ -96,6 +101,7 @@ h.on_ready(function()
     end
 end)
 ```
+:::
 
 Ask for `clipboard.read` in the manifest if you use this example. The main package example requires no grants.
 

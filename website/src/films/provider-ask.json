@@ -1,0 +1,18 @@
+{
+	"title": "A question to a language model",
+	"of": "7bc398b83779e81a",
+	"recipe": "bfb37e41621ef32e",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Nothing: the script runs as soon as it is loaded"
+		},
+		{
+			"t": 0.7,
+			"who": "handos",
+			"text": "Logs: Hello! How can I help you today?"
+		}
+	]
+}

@@ -1,0 +1,78 @@
+{
+	"title": "A flow that can be called off",
+	"of": "4906eef6e8ac546c",
+	"recipe": "1be2dc3bc7cb925b",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your left palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Hold a thumbs-up"
+		},
+		{
+			"t": 1.66,
+			"who": "handos",
+			"text": "Starts the flow “confirm”"
+		},
+		{
+			"t": 1.75,
+			"who": "handos",
+			"text": "The question appears"
+		},
+		{
+			"t": 2.4,
+			"who": "you",
+			"text": "Pinch to confirm"
+		},
+		{
+			"t": 3.09,
+			"who": "handos",
+			"text": "Logs: Confirmed"
+		},
+		{
+			"t": 3.09,
+			"who": "handos",
+			"text": "Ends the flow “confirm”: completed"
+		},
+		{
+			"t": 4.2,
+			"who": "you",
+			"text": "Hold a thumbs-up again"
+		},
+		{
+			"t": 5.06,
+			"who": "handos",
+			"text": "Starts the flow “confirm”"
+		},
+		{
+			"t": 5.15,
+			"who": "handos",
+			"text": "The question appears again"
+		},
+		{
+			"t": 5.8,
+			"who": "you",
+			"text": "This time make a peace sign"
+		},
+		{
+			"t": 6.26,
+			"who": "handos",
+			"text": "Ends the flow “confirm”: completed"
+		},
+		{
+			"t": 6.3,
+			"who": "handos",
+			"text": "The question disappears, and nothing is logged"
+		}
+	]
+}

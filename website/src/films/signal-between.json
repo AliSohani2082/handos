@@ -1,0 +1,23 @@
+{
+	"title": "Text between two fingertips",
+	"of": "7c83139ad46cf239",
+	"recipe": "4e7f4dc12f5ca667",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Point with both hands"
+		},
+		{
+			"t": 0.1,
+			"who": "handos",
+			"text": "“Between your fingers” hangs half way between the fingertips"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Move them about"
+		}
+	]
+}

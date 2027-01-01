@@ -39,7 +39,8 @@ pub struct Scenario {
     pub left: Vec<Key>,
     #[serde(default)]
     pub right: Vec<Key>,
-    /// What providers answer, by `provider.method`, one after the other.
+    /// What providers answer, by `provider.method`, and web addresses, by `GET https://…`, one
+    /// after the other.
     #[serde(default)]
     pub answers: BTreeMap<String, Vec<Value>>,
 }

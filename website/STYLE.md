@@ -48,3 +48,24 @@ written Luau. Contributors have `README.md` and `CONTRIBUTING.md`.
 - Examples do something a person would want. Handlers are type-checked, so read the definitions.
 - Acting on the desktop, sound, network or storage at the top level of a script fails: do it in a
   handler, a flow, a timer or `h.on_ready`.
+
+## Films
+
+Every ` ```luau ` block stands in an example, with a film of the script beside it:
+
+    :::example{film="trigger-tap"}
+    ```luau
+    …
+    ```
+    :::
+
+- `films/trigger-tap.json` is the choreography: what the animated hands do, and when. It has the format
+  of `../scenarios/`; the head of `scripts/make-films.mjs` lists what a film may have in addition.
+- `npm run films` makes the films that are missing or whose script or choreography changed. It performs
+  the script from the page with `../target/debug/handos` and needs ffmpeg with libass. Commit what it
+  writes to `public/films/` and `src/films/`.
+- The site does not build while a script has no film, or a film of other code.
+- Say in `expect` what handOs has to do. A film in which it does not happen is not made.
+- The lines below a film come from the choreography ("You") and from what handOs reported ("handOs").
+  Use `shows` for what can only be seen, such as a note appearing.
+- Look at the film before you commit it. Show the gesture once, without hurry, in 3 to 8 seconds.

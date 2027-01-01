@@ -9,6 +9,7 @@ Use a flow when an interaction takes several steps. A flow describes the steps, 
 
 This flow starts when you hold a thumbs-up. Try it while handOs is awake.
 
+:::example{film="flow-confirm"}
 ```luau
 local h = handos
 local g = h.gesture
@@ -25,11 +26,13 @@ h.flow("confirm", {
     end
 end)
 ```
+:::
 
 ## Let the user back out
 
 Add a choice between pinching and showing a peace sign. Use a process-owned prompt so it disappears on confirmation, cancellation or timeout. This version claims the left index pinch while it waits.
 
+:::example{film="flow-cancel"}
 ```luau
 local h = handos
 local g = h.gesture
@@ -57,6 +60,7 @@ h.flow("confirm", {
     end
 end)
 ```
+:::
 
 ## Choose how a flow starts
 

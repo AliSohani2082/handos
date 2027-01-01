@@ -1,0 +1,23 @@
+{
+	"title": "A label on the palm",
+	"about": "It swings after the hand like a weight on a spring.",
+	"film": {"poster": 2.2, "shows": [{"t": 0.2, "say": "“Right hand” hangs on the palm and swings after it"}, {"t": 5.1, "say": "The label disappears with the hand"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.2, "say": "Move your hand about"},
+		{"t": 4.6, "say": "Take it out of the picture"}
+	],
+	"right": [
+		{"t": 0, "at": [0.45, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.2},
+		{"t": 1.9, "at": [0.3, 0.45]},
+		{"t": 2.6, "at": [0.7, 0.5]},
+		{"t": 3.2, "at": [0.4, 0.7]},
+		{"t": 3.8, "at": [0.55, 0.55]},
+		{"t": 4.6},
+		{"t": 5.1, "at": [0.95, 0.7]},
+		{"t": 5.1, "gone": true},
+		{"t": 6}
+	]
+}

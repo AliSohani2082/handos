@@ -43,6 +43,7 @@ Use `h.notify(text)` to show a message. Set `{ level = "warn" }` or `{ level = "
 
 Define a mode at the top level, and assign a binding to it with the third argument of `h.on`.
 
+:::example{film="modes-reading"}
 ```luau
 local h = handos
 local g = h.gesture
@@ -62,6 +63,7 @@ h.on(g.motion({ kind = "swipe", direction = "down" }), function()
     h.desktop.key("pagedown")
 end, { mode = "reading" })
 ```
+:::
 
 `h.mode.set(name)` replaces the base mode. The bindings of the mode it replaces are off until you set that mode again. In this example they include the standard pointer, which belongs to `"default"`: while you read, your hand neither points nor clicks.
 

@@ -5,6 +5,7 @@ description: Configure the built-in gestures and widgets, or copy a module to ta
 
 Call `h.std.setup()` at the top of your script to install the familiar pointer, wake and sleep gestures, and item interactions. Turn on drawing or choose options for each part.
 
+:::example{film="std-setup"}
 ```luau
 local h = handos
 
@@ -15,6 +16,7 @@ h.std.setup({
     draw = true,
 })
 ```
+:::
 
 Each of `pointer`, `clutch`, `items` and `draw` takes `true` for defaults, `false` to skip the part, or a table of options. All are on by default except `draw`. You can also call the individual setup functions, such as `h.std.pointer.setup(opts)`.
 
@@ -90,6 +92,7 @@ handos api --std pointer > modules/my_pointer.luau
 
 Load it by its name inside `modules/`, without the extension. Turn off the built-in pointer in setup so only your copy installs pointer bindings.
 
+:::example{film="std-copy"}
 ```luau fragment
 local h = handos
 local pointer = require("my_pointer") :: any
@@ -97,6 +100,7 @@ local pointer = require("my_pointer") :: any
 h.std.setup({ pointer = false })
 pointer.setup()
 ```
+:::
 
 The `:: any` is for the type checker. Without it, `handos check` reports `Unknown require` when `luau-lsp` is installed, although the script runs.
 

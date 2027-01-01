@@ -24,3 +24,110 @@
 	border-radius: 0.5rem;
 	background: #0d1117;
 }
+
+/* A script and its film (src/markdown/example.mjs). They stand side by side where both have room. */
+.example {
+	container-type: inline-size;
+	margin-block: 1.5rem;
+}
+
+.example-code > * + * {
+	margin-top: 1rem;
+}
+
+.example-film {
+	margin: 1rem 0 0;
+}
+
+.film-sound {
+	margin: 0.5rem 0 0;
+	font-size: var(--sl-text-xs);
+	color: var(--sl-color-gray-3);
+}
+
+.film-events {
+	margin: 0.5rem 0 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--sl-text-sm);
+	line-height: 1.4;
+}
+
+.film-events li {
+	display: grid;
+	grid-template-columns: 3.75rem 1fr;
+	padding: 0.2rem 0.5rem;
+	border-inline-start: 3px solid var(--sl-color-gray-5);
+	color: var(--sl-color-gray-2);
+}
+
+.film-events .film-who {
+	font-size: var(--sl-text-xs);
+	line-height: 1.6;
+	color: var(--sl-color-gray-3);
+}
+
+.film-events .film-handos .film-who {
+	color: var(--sl-color-text-accent);
+}
+
+.film-events li[data-now] {
+	border-inline-start-color: var(--sl-color-accent);
+	background: var(--sl-color-gray-6);
+	color: var(--sl-color-white);
+}
+
+@container (min-width: 46rem) {
+	.example-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+		gap: 1.25rem;
+		align-items: start;
+	}
+	.example-film {
+		position: sticky;
+		top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height) + 1rem);
+		margin: 0;
+	}
+}
+
+@media (min-width: 72rem) {
+	/* Pages with films are wider; the text stays as wide as elsewhere. */
+	html:has(.example) {
+		--sl-content-width: 72rem;
+	}
+	html:has(.example) .sl-markdown-content > :not(.example, .expressive-code, table) {
+		max-width: 48rem;
+	}
+}
+
+/* Until there is room for three columns, the page's table of contents goes to the top, as it does
+   on small screens. */
+@media (min-width: 72rem) and (max-width: 99.99rem) {
+	html:has(.example)[data-has-toc] {
+		--sl-mobile-toc-height: 3rem;
+		scroll-padding-top: calc(1.5rem + var(--sl-nav-height) + var(--sl-mobile-toc-height));
+	}
+	html:has(.example) .lg\:sl-flex:has(> .right-sidebar-container) {
+		display: block;
+	}
+	html:has(.example) .right-sidebar-container,
+	html:has(.example)[data-has-sidebar][data-has-toc] .main-pane {
+		width: 100%;
+	}
+	html:has(.example) .right-sidebar {
+		position: static;
+		border: 0;
+		padding: 0;
+		height: auto;
+	}
+	html:has(.example) .right-sidebar .lg\:sl-hidden {
+		display: block;
+	}
+	html:has(.example) .right-sidebar-panel {
+		display: none;
+	}
+	html:has(.example)[data-has-toc] .main-pane {
+		padding-top: var(--sl-mobile-toc-height);
+	}
+}

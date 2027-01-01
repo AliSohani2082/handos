@@ -122,5 +122,8 @@ jobs:
       - name: npm ci
         run: npm ci
 
+      - name: npm run films -- --check
+        run: npm run films -- --check
+
       - name: npm run build
         run: npm run build

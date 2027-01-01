@@ -1,0 +1,29 @@
+{
+	"title": "A gesture for both hands",
+	"about": "One peace sign is not enough for the note, two are.",
+	"film": {"poster": 3.9, "expect": ["Wakes up", "Presses Alt+Tab"], "shows": [{"t": 3.35, "say": "A note says “Time for a break”"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Hold a peace sign with your right hand only"},
+		{"t": 2.6, "say": "Now with both hands"},
+		{"t": 4.6, "say": "Swipe to the left"}
+	],
+	"left": [
+		{"t": 2.4, "at": [0.3, 0.75], "size": 0.15},
+		{"t": 2.9, "at": [0.3, 0.6], "pose": "peace"},
+		{"t": 4.2},
+		{"t": 4.6, "at": [0.2, 0.8], "pose": "open"},
+		{"t": 4.6, "gone": true},
+		{"t": 4.7}
+	],
+	"right": [
+		{"t": 0, "at": [0.65, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.2, "pose": "peace"},
+		{"t": 4.2},
+		{"t": 4.8, "at": [0.8, 0.55], "pose": "open"},
+		{"t": 5.2},
+		{"t": 5.4, "at": [0.4, 0.55]},
+		{"t": 6.8}
+	]
+}

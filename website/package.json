@@ -6,7 +6,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check-snippets": "node scripts/check-snippets.mjs"
+    "check-snippets": "node scripts/check-snippets.mjs",
+    "films": "node scripts/make-films.mjs"
   },
   "engines": {
     "node": ">=22.12"

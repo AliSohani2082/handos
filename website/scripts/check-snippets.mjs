@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { blocks } from '../src/markdown/snippets.mjs';
 
 const here = import.meta.dirname;
 const handos = resolve(process.env.HANDOS ?? join(here, '../../target/debug/handos'));
@@ -30,34 +31,6 @@ const pages = globSync('**/*.{md,mdx}', { cwd: root })
 if (!pages.length) {
 	console.error('No such page.');
 	process.exit(2);
-}
-
-/** The fenced blocks of a page. Blocks may be indented, as in lists, steps and tabs. */
-function blocks(text) {
-	const found = [];
-	let open = null;
-	text.split('\n').forEach((line, i) => {
-		const fence = line.match(/^(\s*)(`{3,})(.*)$/);
-		if (open && fence && fence[2].length >= open.fence && !fence[3].trim()) {
-			found.push({ ...open, code: open.lines.join('\n') + '\n' });
-			open = null;
-		} else if (open) {
-			open.lines.push(line.startsWith(open.indent) ? line.slice(open.indent.length) : line.trimStart());
-		} else if (fence) {
-			const [language, ...meta] = fence[3].trim().split(/\s+/);
-			open = {
-				language,
-				meta,
-				title: fence[3].match(/title="([^"]*)"/)?.[1] ?? '',
-				line: i + 1,
-				indent: fence[1],
-				fence: fence[2].length,
-				lines: [],
-			};
-		}
-	});
-	if (open) throw new Error(`a code block that begins in line ${open.line} does not end`);
-	return found;
 }
 
 let checked = 0;

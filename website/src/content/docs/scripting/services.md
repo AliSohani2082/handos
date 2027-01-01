@@ -13,6 +13,7 @@ Provider replies are limited to 32 MiB per protocol line. A new provider process
 
 ## Request a web address
 
+:::example{film="http-request"}
 ```luau
 local h = handos
 h.std.setup()
@@ -28,6 +29,7 @@ h.on_ready(function()
     end
 end)
 ```
+:::
 
 Apply this script with the `net:example.com` capability to make the request. HTTP and provider calls suspend the current task while they wait. Both default to 30 seconds. Set `timeout` in seconds to change it, within 0.01–600 seconds. There are up to four concurrent service jobs and time in the queue counts towards the deadline.
 

@@ -1,0 +1,28 @@
+{
+	"title": "A swipe that switches windows",
+	"of": "bfe3134dd014cd3e",
+	"recipe": "d8caf6916af28022",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your left palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1.2,
+			"who": "you",
+			"text": "Swipe to the left"
+		},
+		{
+			"t": 1.59,
+			"who": "handos",
+			"text": "Presses Alt+Tab"
+		}
+	]
+}

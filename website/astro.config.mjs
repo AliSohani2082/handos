@@ -1,15 +1,21 @@
+import { satteri } from '@astrojs/markdown-satteri';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
 import starlightLinksValidator from 'starlight-links-validator';
+import { examples } from './src/markdown/example.mjs';
 
 const repository = 'https://github.com/AliSohani2082/handos';
 
 export default defineConfig({
+	markdown: { processor: satteri({ mdastPlugins: [examples] }) },
 	integrations: [
 		starlight({
 			title: 'handOs',
 			description: 'Control a Linux desktop with your hands, and script what they do.',
 			social: [{ icon: 'github', label: 'GitHub', href: repository }],
+			components: { MarkdownContent: './src/components/MarkdownContent.astro' },
+			// A script stands beside its film, so its long lines wrap instead of hiding.
+			expressiveCode: { defaultProps: { overridesByLang: { luau: { wrap: true } } } },
 			customCss: ['./src/styles/custom.css'],
 			plugins: [starlightLinksValidator()],
 			sidebar: [

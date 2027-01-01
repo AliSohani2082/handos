@@ -9,6 +9,7 @@ Use `h.canvas` to draw items over your desktop. Give an item a fixed screen poin
 
 This label trails your right palm and disappears when your hand leaves the picture.
 
+:::example{film="canvas-label"}
 ```luau
 local h = handos
 h.std.setup()
@@ -19,6 +20,7 @@ h.canvas.text({
     background = "#18324e", color = "white",
 })
 ```
+:::
 
 ## Place and style items
 
@@ -63,6 +65,7 @@ For shape or image dimensions, give `size` as one number for both sides or `{ wi
 
 The green marker below starts small and grows to full size when you wake handOs and pinch. Each pinch also sends out sparks.
 
+:::example{film="canvas-marker"}
 ```luau
 local h = handos
 h.std.setup()
@@ -80,11 +83,13 @@ h.on(h.gesture.pinch(), function()
     end
 end)
 ```
+:::
 
 ## Draw a stroke and use its area
 
 Create a stroke with a hand point as `from`. Call `:finish()` to stop sampling, and `:closed(tolerance)` to check if the ends are within a given distance (default 40 pixels). `:region()` returns the area inside the path once it has at least three points. Check `:closed()` yourself when you want a loop. You can pass the region to a drop target. A region can also be an item, a rectangle (`{ x = ..., y = ..., width = ..., height = ... }` or `{ x, y, width, height }`) or a circle (`{ center = point, radius = pixels }`).
 
+:::example{film="canvas-loop"}
 ```luau
 local h = handos
 h.std.setup()
@@ -94,6 +99,7 @@ h.std.draw.setup({
     end,
 })
 ```
+:::
 
 Hold a peace sign for half a second to enter draw mode. Pinch with your index finger, draw a loop and release. A completed loop turns yellow.
 

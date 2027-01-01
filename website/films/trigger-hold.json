@@ -1,0 +1,33 @@
+{
+	"title": "A short and a long pinch",
+	"about": "Short: back in the browser. Long: Ctrl stays down.",
+	"film": {"poster": 4.5, "expect": ["Wakes up", "Presses Alt+Left", "Holds Ctrl down", "Clicks the left button", "Lets go of Ctrl"]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Pinch quickly with your left thumb and middle finger"},
+		{"t": 3.4, "say": "Pinch the same way and hold it"},
+		{"t": 4.2, "say": "Click with your right hand"}
+	],
+	"left": [
+		{"t": 1.0, "at": [0.25, 0.75], "size": 0.15, "pose": "ready_middle"},
+		{"t": 2.0},
+		{"t": 2.1, "pose": "pinch_middle"},
+		{"t": 2.2},
+		{"t": 2.3, "pose": "ready_middle"},
+		{"t": 3.6},
+		{"t": 3.7, "pose": "pinch_middle"},
+		{"t": 5.8},
+		{"t": 5.9, "pose": "ready_middle"},
+		{"t": 7}
+	],
+	"right": [
+		{"t": 0, "at": [0.65, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 3.6, "tip": [0.6, 0.35], "pose": "ready"},
+		{"t": 4.7},
+		{"t": 4.8, "tip": [0.6, 0.35], "pose": "pinch"},
+		{"t": 4.9},
+		{"t": 5.0, "tip": [0.6, 0.35], "pose": "ready"},
+		{"t": 7}
+	]
+}

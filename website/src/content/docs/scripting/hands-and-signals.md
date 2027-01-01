@@ -5,6 +5,7 @@ description: Read hand landmarks and shape, and use live points and numbers to m
 
 Use a hand's fingertip as the position of a canvas item and it follows your finger as you move. The fingertip is a signal, a value that the host updates without calling your script. Use `:get()` when you need the value at one moment.
 
+:::example{film="signal-between"}
 ```luau
 local h = handos
 h.std.setup()
@@ -13,6 +14,7 @@ local left = h.hand.left.index.tip
 local right = h.hand.right.index.tip
 h.canvas.text({ text = "Between your fingers", at = h.signal.mid(left, right) })
 ```
+:::
 
 ## Name a hand and its parts
 
@@ -34,6 +36,7 @@ h.canvas.text({ text = "Between your fingers", at = h.signal.mid(left, right) })
 
 Each finger has a string `name`, a `tip` point and an `mcp` point (the knuckle at the palm). The index, middle, ring and pinky also have `pip` (middle joint) and `dip` (joint next to the tip). The thumb has `cmc` (joint at the wrist) and `ip` (joint next to the tip). Aligned fingers expose the same joint names and `name`. Screen-space fingers also have an `extension` signal from 0 (bent) to 1 (straight). For openness, use the `"open"` pose or read the individual extensions.
 
+:::example{film="signal-pinch"}
 ```luau
 local h = handos
 h.std.setup()
@@ -45,6 +48,7 @@ h.canvas.shape({
     size = pinch.strength:remap(0, 1, 8, 40),
 })
 ```
+:::
 
 ## Use screen coordinates
 
@@ -54,11 +58,15 @@ To locate something on a screen without knowing its size or desktop position, us
 
 A hand unit (hu) is about a palm's width. Gesture distances such as `near` and tap travel use hu so that moving closer to the camera does not require the same pixel distance. Offsets and `h.signal.distance` use pixels. Angles from `h.signal.angle` use radians, starting at zero to the right and increasing clockwise.
 
+:::example{film="point-top"}
 ```luau
 local h = handos
 
 h.canvas.text({ text = "Top centre", at = h.point.output(0.5, 0.1) })
 ```
+:::
+
+handOs draws nothing while it is asleep. This script does not call `h.std.setup()`, so no gesture wakes it: run `handos wake` to see the text.
 
 ## Read or watch a signal
 
@@ -72,6 +80,9 @@ All three signal types have `:get()` and `:watch(hz, fn)`. Watching calls your f
 
 A position is a snapshot. It also offers `:get()` (the same position), `:offset(...)` and `:smooth(...)`. On a live `Point`, `.x` and `.y` are live `Number` signals. A point or number derived from a missing input normally has no value either. Smoothing and springs start fresh when their input returns. Check for `nil` before using a sampled point or number.
 
+This script writes to the log where the right index finger is, each time the hand comes into view. Read it with `handos logs -f`.
+
+:::example{film="signal-visible"}
 ```luau
 local h = handos
 local right = h.hand.right
@@ -85,6 +96,7 @@ right.visible:watch(4, function(visible)
     end
 end)
 ```
+:::
 
 ## Make a derived signal
 

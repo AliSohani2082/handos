@@ -5,6 +5,7 @@ description: Choose what handOs watches for, combine gestures, and decide which 
 
 Use `h.gesture` to describe what handOs should watch for. Pass the trigger to `h.on` with a handler, the function to run when the gesture happens.
 
+:::example{film="trigger-tap"}
 ```luau
 local h = handos
 h.std.setup()
@@ -14,6 +15,7 @@ h.on(h.gesture.pinch({ hand = h.hand.left }):tap(), function()
     h.desktop.click("middle")
 end)
 ```
+:::
 
 ## Choose a trigger
 
@@ -36,6 +38,7 @@ For triggers with a score, `enter` is the threshold to begin and `exit` is the t
 
 Motion and crossings fire once. A swipe event includes `direction`. A crossing gives you `finger`, `along` (0 at the first endpoint, 1 at the second), `speed` in hu per second and `side` (for a line pointing right, 1 below and −1 above).
 
+:::example{film="trigger-swipe"}
 ```luau
 local h = handos
 local g = handos.gesture
@@ -45,9 +48,11 @@ h.on(g.motion({ kind = "swipe", direction = "down" }), function()
     h.notify("Downward swipe")
 end)
 ```
+:::
 
 A custom recogniser runs each camera frame. It can read signals with `:get()` and must return without waiting. handOs disables a recogniser if it errors or exceeds 0.2 ms for 30 consecutive frames. `g.learned` raises an unsupported error in this version. Combine `pose`, `extended` and `facing` to describe a shape.
 
+:::example{film="trigger-custom"}
 ```luau
 local h = handos
 local g = handos.gesture
@@ -63,9 +68,11 @@ h.on(tilt:hold(0.5), function()
     h.notify("Right hand tilted")
 end)
 ```
+:::
 
 Use a circle around a screen-relative point to make a target for a fingertip. A region can also be a rectangle in pixels, a canvas item or a region made from a stroke.
 
+:::example{film="trigger-inside"}
 ```luau
 local h = handos
 local g = handos.gesture
@@ -80,6 +87,7 @@ h.on(g.inside({
     h.notify("Target reached")
 end)
 ```
+:::
 
 ## Change when a trigger fires
 
@@ -96,6 +104,7 @@ Each modifier returns a new trigger. Save the original when you want several ver
 
 Use hold and tap modifiers on gestures that last, such as a pose or a pinch. A swipe, shake, crossing or tap is instantaneous. To give a pinch separate tap and hold actions, derive both from the same trigger value. Once the hold begins, its sibling taps are suppressed for that pinch. The example uses the left hand, because the standard pointer already uses the right hand's index and middle pinches.
 
+:::example{film="trigger-hold"}
 ```luau
 local h = handos
 local g = handos.gesture
@@ -121,6 +130,7 @@ h.on(pinch:hold(0.4), {
     cancelled = release,
 })
 ```
+:::
 
 ## Combine triggers
 
@@ -133,6 +143,7 @@ h.on(pinch:hold(0.4), {
 
 Use explicit left and right selectors when two different hands must contribute. All combinations need a non-empty list, and a trigger can have up to 128 parts, counting each gesture and each combination. `seq` takes exactly two.
 
+:::example{film="trigger-palm"}
 ```luau
 local h = handos
 local g = handos.gesture
@@ -146,7 +157,9 @@ h.on(palm:hold(0.6):cooldown(2), function()
     h.notify("Open palm held towards the camera")
 end)
 ```
+:::
 
+:::example{film="trigger-seq"}
 ```luau
 local h = handos
 local g = handos.gesture
@@ -159,6 +172,7 @@ h.on(g.seq({
     h.notify("Confirmed")
 end)
 ```
+:::
 
 ## Resolve competing gestures
 

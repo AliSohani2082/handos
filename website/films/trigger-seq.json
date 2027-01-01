@@ -1,0 +1,20 @@
+{
+	"title": "One pose after the other",
+	"about": "The thumbs-up has to follow the peace sign within a second.",
+	"film": {"poster": 3.2, "expect": ["Wakes up"], "shows": [{"t": 2.4, "say": "The message “Confirmed” appears"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.0, "say": "Make a peace sign"},
+		{"t": 2.0, "say": "Then a thumbs-up"}
+	],
+	"right": [
+		{"t": 0, "at": [0.5, 0.6], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.2, "pose": "peace"},
+		{"t": 2.0},
+		{"t": 2.3, "pose": "thumb_up"},
+		{"t": 3.6},
+		{"t": 3.9, "pose": "open"},
+		{"t": 4.6}
+	]
+}

@@ -1,0 +1,18 @@
+{
+	"title": "A script that calls the provider",
+	"of": "4b9c909b007e4c0a",
+	"recipe": "55bf7d350dd958cb",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Nothing: the script runs as soon as it is loaded"
+		},
+		{
+			"t": 0.7,
+			"who": "handos",
+			"text": "Logs: HELLO"
+		}
+	]
+}

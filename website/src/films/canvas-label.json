@@ -1,0 +1,38 @@
+{
+	"title": "A label on the palm",
+	"of": "f89c0481662db6b3",
+	"recipe": "280364970ff44206",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.2,
+			"who": "handos",
+			"text": "“Right hand” hangs on the palm and swings after it"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1.2,
+			"who": "you",
+			"text": "Move your hand about"
+		},
+		{
+			"t": 4.6,
+			"who": "you",
+			"text": "Take it out of the picture"
+		},
+		{
+			"t": 5.1,
+			"who": "handos",
+			"text": "The label disappears with the hand"
+		}
+	]
+}

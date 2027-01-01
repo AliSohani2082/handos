@@ -1,0 +1,38 @@
+{
+	"title": "The note and the swipe",
+	"of": "fc2c4e4b42fffea6",
+	"recipe": "926d8f77be5693dd",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Hold a peace sign"
+		},
+		{
+			"t": 1.65,
+			"who": "handos",
+			"text": "A note says “Time for a break”"
+		},
+		{
+			"t": 2.6,
+			"who": "you",
+			"text": "Swipe to the left"
+		},
+		{
+			"t": 3.19,
+			"who": "handos",
+			"text": "Presses Alt+Tab"
+		}
+	]
+}

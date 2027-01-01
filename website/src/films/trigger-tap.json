@@ -1,0 +1,33 @@
+{
+	"title": "A middle click with the left hand",
+	"of": "afeb0293f7495c27",
+	"recipe": "cea9c87b41238223",
+	"sound": false,
+	"events": [
+		{
+			"t": 0,
+			"who": "you",
+			"text": "Show your right palm"
+		},
+		{
+			"t": 0.62,
+			"who": "handos",
+			"text": "Wakes up"
+		},
+		{
+			"t": 1,
+			"who": "you",
+			"text": "Point with your right hand"
+		},
+		{
+			"t": 2,
+			"who": "you",
+			"text": "Pinch quickly with your left hand"
+		},
+		{
+			"t": 2.59,
+			"who": "handos",
+			"text": "Clicks the middle button"
+		}
+	]
+}

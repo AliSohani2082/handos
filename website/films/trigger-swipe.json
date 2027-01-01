@@ -1,0 +1,16 @@
+{
+	"title": "A swipe down",
+	"about": "The script shows a message.",
+	"film": {"poster": 2.4, "expect": ["Wakes up"], "shows": [{"t": 1.6, "say": "The message “Downward swipe” appears"}]},
+	"steps": [
+		{"t": 0, "say": "Show your right palm"},
+		{"t": 1.2, "say": "Swipe down"}
+	],
+	"right": [
+		{"t": 0, "at": [0.45, 0.35], "size": 0.15},
+		{"t": 0.9},
+		{"t": 1.4},
+		{"t": 1.6, "at": [0.45, 0.78]},
+		{"t": 4}
+	]
+}

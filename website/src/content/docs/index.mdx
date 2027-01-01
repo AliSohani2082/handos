@@ -48,6 +48,7 @@ sounds.
 
 Show a peace sign with your right hand, and a note hangs in the air. Pinch it to carry it around.
 
+:::example{film="hello"}
 ```luau
 local h = handos
 local g = handos.gesture
@@ -58,6 +59,7 @@ h.on(g.pose({ hand = h.hand.right, is = "peace" }):hold(0.4), function(e)
 	h.std.note({ text = "hello", at = e.point })
 end)
 ```
+:::
 
 ## Where to go
 
