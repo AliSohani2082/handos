@@ -3,7 +3,7 @@ title: Gestures
 description: Use the starter script to control the pointer, move canvas items and draw in the air.
 ---
 
-Hold an open palm towards the camera for half a second to wake handOs. Either hand can wake it. The right hand controls the pointer in the starter script. You can also use `handos toggle` to wake or sleep from the terminal.
+To wake handOs, face an open palm towards the camera with your fingers pointing up. Hold still for half a second. Either hand can wake it. The right hand controls the pointer in the starter script. You can also use `handos toggle` to wake or sleep from the terminal.
 
 The film shows the main gestures in turn, performed by an animated hand.
 
@@ -11,7 +11,9 @@ The film shows the main gestures in turn, performed by an animated hand.
 
 ## Control the desktop
 
-Move your hand to aim. The pointer follows a point between the thumb, index and middle fingertips. During a pinch, moving your wrist moves the aim without the fingertips closing together pulling it away.
+Keep your palm towards the camera to aim or start a pinch. Turning your hand away stops the pointer, but a drag or scroll already in progress continues until you release.
+
+The pointer follows a point between the thumb, index and middle fingertips. During a pinch, moving your wrist moves the aim without the fingertips closing together pulling it away.
 
 | To do this | Use this gesture |
 | --- | --- |

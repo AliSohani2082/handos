@@ -30,6 +30,7 @@ Quickly pinch thumb and index finger to click. Hold the pinch and move to drag. 
 | `scroll_gain` | `h.config.pointer.scroll_gain` or 1. Pixels scrolled per pixel of hand movement. |
 | `right_click` | `true`. Enables the middle-finger right click. |
 | `scroll` | `true`. Enables scrolling with a held middle-finger pinch and movement. |
+| `back` | `false`. Set to `true` to use the pointer with the back of your hand towards the camera too. |
 | `mode` | `"default"`. Sets the mode for the pointer bindings. |
 
 ## Clutch
@@ -38,7 +39,7 @@ The clutch switches hand control between awake and asleep.
 
 | Option | Default and use |
 | --- | --- |
-| `wake` | `true` unless `h.config.clutch.wake` is `"hotkey"`. Hold an open palm towards the camera for half a second to wake. |
+| `wake` | `true` unless `h.config.clutch.wake` is `"hotkey"`. Hold an open palm still towards the camera for half a second with your fingers pointing up. |
 | `sleep` | `true`. Hold a fist for one second to sleep. |
 | `auto_sleep` | 30 seconds with no hands visible. Set `false` to disable. |
 
