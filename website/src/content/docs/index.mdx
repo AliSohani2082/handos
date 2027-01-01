@@ -1,0 +1,75 @@
+---
+title: handOs
+description: Control a Linux desktop with your hands through a webcam, and script what they do.
+template: splash
+hero:
+  tagline: Control a Linux desktop with your hands through a webcam, and decide in a small script what they do.
+  actions:
+    - text: Install handOs
+      link: /start/install/
+      icon: right-arrow
+    - text: Write a script
+      link: /scripting/first-script/
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<video class="film" src="/air-strings.mp4" poster="/air-strings.jpg" controls loop playsinline preload="none" aria-label="Two hands stretch glowing strings in the air and pluck them.">
+	<a href="/air-strings.mp4">Film: two hands stretch strings in the air and pluck them.</a>
+</video>
+
+This is [`air_strings.luau`](/start/examples/), one of the scripts that come with handOs, performed by
+animated hands. Pinch with both hands, pull them apart and a string hangs in the air. Flick it, and it
+sounds.
+
+## What you get
+
+<CardGrid>
+	<Card title="A mouse without a mouse" icon="seti:default">
+		Point, pinch to click, hold to drag, and scroll. An open palm wakes handOs and a fist puts it to
+		sleep.
+	</Card>
+	<Card title="Scripts for everything else" icon="pencil">
+		Gestures, keys, drawings on the screen, sounds and speech are functions in
+		[Luau](https://luau.org). The pointer is itself a script that you can change.
+	</Card>
+	<Card title="A broken script is stopped" icon="approve-check">
+		One that fails or takes too long is stopped, and whatever it held down is let go. `handos rollback`
+		brings back the last one that worked.
+	</Card>
+	<Card title="It stays on your computer" icon="seti:lock">
+		The camera pictures are read on your machine and thrown away. [What leaves it](/use/privacy/) is
+		what you set up yourself.
+	</Card>
+</CardGrid>
+
+## A whole script
+
+Show a peace sign with your right hand, and a note hangs in the air. Pinch it to carry it around.
+
+```luau
+local h = handos
+local g = handos.gesture
+
+h.std.setup() -- the pointer, waking and sleeping, picking things up
+
+h.on(g.pose({ hand = h.hand.right, is = "peace" }):hold(0.4), function(e)
+	h.std.note({ text = "hello", at = e.point })
+end)
+```
+
+## Where to go
+
+<CardGrid>
+	<LinkCard title="First steps" href="/start/first-steps/" description="Ten minutes from the daemon to your first drag." />
+	<LinkCard title="Gestures" href="/use/gestures/" description="What your hands do out of the box." />
+	<LinkCard title="Your first script" href="/scripting/first-script/" description="Write it, try it, apply it, take it back." />
+	<LinkCard title="Something does not work" href="/use/troubleshooting/" description="Symptoms, causes and fixes." />
+</CardGrid>
+
+:::note[What it needs]
+Linux with a webcam, and a desktop that handOs can draw and click on: Hyprland, Sway or labwc on
+Wayland, or X11 with a compositing window manager such as XFCE's. GNOME and KDE on Wayland do not
+work. See [Install](/start/install/).
+:::

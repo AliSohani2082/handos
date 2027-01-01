@@ -76,5 +76,17 @@ cargo test --workspace
 cd trackers/mediapipe-py && uv run ruff check && uv run pytest
 ```
 
+A change that users notice also changes the user documentation in `website/`.
+`website/STYLE.md` says how its pages are written. The API reference there is
+made from `runtime/types/handos.d.luau`, so that one needs no second edit.
+
+```bash
+cd website
+npm ci
+npm run dev              # read it while you write
+npm run check-snippets   # loads the examples with ../target/debug/handos
+npm run build            # also finds broken links
+```
+
 Every change arrives by pull request. Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org/).

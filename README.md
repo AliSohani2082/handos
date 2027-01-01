@@ -4,6 +4,8 @@ handOs lets you control a Linux desktop with your hands through a webcam, and le
 
 > **Status: milestones M1 to M4 are implemented.** M1 is the pointer, M2 the scripts, M3 the canvas (things that hang in the air and can be picked up), M4 flows, sound and providers (speech, language models). The measurements in `docs/m1-results.md` that need a person at the desk are still open. M5 (a native tracker, learned poses) has not begun.
 
+The user documentation, from the first run to writing scripts and packages, is in [`website/`](website/). To read it, run `npm ci` and `npm run dev` there.
+
 ## What it does
 
 Out of the box your hand is a mouse: it points, clicks, drags and scrolls ([gestures](#using-it)). Everything beyond that is a script, and the pointer itself is one too. `examples/` has three:
@@ -126,7 +128,7 @@ If the tracker fails to connect within 30 s or stops sending frames for 1 s, the
 
 ### Using it
 
-Wake handOs with an open palm held toward the camera for half a second (either hand), or with `handos toggle`. A green dot appears at the top right of the target output.
+Wake handOs with an open palm held toward the camera for half a second (either hand), or with `handos toggle`. A badge with a blue dot appears at the top right of the target output.
 
 | Gesture (right hand) | Action |
 |---|---|
@@ -449,6 +451,7 @@ providers/                   speech and language models as separate programs (uv
 trackers/mediapipe-py/       the Python MediaPipe tracker (uv project)
 traces/                      recorded traces used by the tests
 packaging/systemd/           the user service
+website/                     the user documentation (Astro and Starlight)
 tools/recorder/              films your hands while you follow a figure
 tools/testbench/             plays the films to handOs on XFCE and Wayland and reports what happened
 tools/                       click-test.html (the 95/100 exit test) and one-off scripts
